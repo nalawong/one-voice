@@ -1,0 +1,13 @@
+# Transformation
+ipython
+librosa
+matplotlib
+noisereduce
+numpy
+parselmouth
+pysptk
+pyworld
+scipy
+seaborn
+soundfile
+streamlit
