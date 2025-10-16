@@ -105,102 +105,32 @@ def process_audio_basic(input_path: str, output_path: str, timbre_alpha: float =
     return output_path
 
 
-def process_audio_advanced(input_path: str, output_path: str, 
-                          pitch_shift_steps: float = 2.0,
-                          formant_shift_factor: float = 1.1,
-                          time_stretch_rate: float = 0.9) -> str:
-    """
-    Advanced audio processing using VoiceAugmentor.
-    
-    Args:
-        input_path: Path to input audio file
-        output_path: Path to save output audio file
-        pitch_shift_steps: Pitch shift in semitones
-        formant_shift_factor: Formant shift factor
-        time_stretch_rate: Time stretch factor
-        
-    Returns:
-        Path to the output file
-    """
-    if VoiceAugmentor is None:
-        print("VoiceAugmentor not available, falling back to basic processing")
-        return process_audio_basic(input_path, output_path, 0.2)
-    
-    if not os.path.exists(input_path):
-        raise FileNotFoundError(f"Input file not found: {input_path}")
-    
-    print(f"Loading audio from: {input_path}")
-    
-    # Initialize voice augmentor
-    augmentor = VoiceAugmentor()
-    
-    # Load audio
-    audio, sr = augmentor.load_audio(input_path)
-    
-    print(f"Audio loaded: {len(audio)} samples at {sr} Hz")
-    
-    # Apply human-like anonymization
-    anonymized = augmentor.voice_anonymization_human_like(
-        audio,
-        pitch_shift_steps=pitch_shift_steps,
-        formant_shift_factor=formant_shift_factor,
-        time_stretch_rate=time_stretch_rate,
-        add_variation=True,
-        variation_factor=0.015,
-        preserve_prosody=True
-    )
-    
-    # Save the processed audio
-    sf.write(output_path, anonymized, sr)
-    print(f"Processed audio saved to: {output_path}")
-    
-    return output_path
-
-
-def process(audio_path_1: str, 
-            audio_path_2: Optional[str] = None,
-            steps: int = 20,
-            speed: float = 1.0) -> str:
+def process_audio_lite(audio_path: str, 
+            pitch_shift_steps: float = 2.0,
+            formant_shift_factor: float = 1.1,
+            tempo: float = 1.0) -> str:
     """
     Main process function that the FastAPI server expects.
     
     Args:
-        audio_path_1: Path to the first audio file
-        audio_path_2: Path to the second audio file (optional)
-        steps: Number of diffusion steps (not used in current implementation)
-        speed: Speed factor for time stretching
+        audio_path: Path to the audio file
+        pitch_shift_steps: Pitch shift in semitones
+        formant_shift_factor: Formant shift factor
+        tempo: Tempo factor
         
     Returns:
         Path to the output file
     """
     # Create output filename
-    base_name = os.path.splitext(os.path.basename(audio_path_1))[0]
+    base_name = os.path.splitext(os.path.basename(audio_path))[0]
     output_path = f"{base_name}_processed.wav"
     
-    # Convert speed to time stretch rate
-    time_stretch_rate = 1.0 / speed if speed > 0 else 1.0
-    
-    # Adjust parameters based on steps (diffusion steps)
-    pitch_shift = 2.0 + (steps - 20) * 0.1  # Vary pitch based on steps
-    formant_shift = 1.1 + (steps - 20) * 0.01  # Vary formant based on steps
-    
     # Use advanced processing if available, otherwise fall back to basic
-    try:
-        return process_audio_advanced(
-            input_path=audio_path_1,
-            output_path=output_path,
-            pitch_shift_steps=pitch_shift,
-            formant_shift_factor=formant_shift,
-            time_stretch_rate=time_stretch_rate
-        )
-    except Exception as e:
-        print(f"Advanced processing failed: {e}")
-        print("Falling back to basic processing")
-        return process_audio_basic(
-            input_path=audio_path_1,
-            output_path=output_path,
-            timbre_alpha=0.2
-        )
+    return process_audio_basic(
+        audio_path=audio_path,
+        output_path=output_path,
+        timbre_alpha=0.2
+    )
 
 
 if __name__ == "__main__":
@@ -217,5 +147,5 @@ if __name__ == "__main__":
     
     output_file = args.output or f"{os.path.splitext(args.input_file)[0]}_processed.wav"
     
-    result = process(args.input_file, None, args.steps, args.speed)
+    result = process_audio_lite(args.input_file, None, args.steps, args.speed)
     print(f"Processing completed: {result}")

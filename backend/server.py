@@ -3,6 +3,9 @@ from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 import shutil
 from src import audio_processor
+from src import inference
+from pydantic import BaseModel
+from typing import Optional
 
 app = FastAPI()
 
@@ -25,31 +28,68 @@ async def read_root():
 async def health_check():
     return {"status": "healthy"}
 
-@app.post("/process_audio")
-async def process_audio(
-    diffusion_steps: int = Form(...),
-    speed: float = Form(...),
-    audio_input_1: UploadFile = File(...),
-    audio_input_2: UploadFile = File(None)
+@app.post("/process_audio_lite")
+async def process_audio_lite(
+    pitch_shift_steps: int = Form(...),
+    formant_shift_factor: float = Form(...),
+    tempo: float = Form(...),
+    audio_input: UploadFile = File(...),
 ):
     # 1. Save uploaded files temporarily
     with open("temp_audio_1.wav", "wb") as buffer:
-        shutil.copyfileobj(audio_input_1.file, buffer)
-
-    temp_audio_2_path = None
-    if audio_input_2:
-        temp_audio_2_path = "temp_audio_2.wav"
-        with open(temp_audio_2_path, "wb") as buffer:
-            shutil.copyfileobj(audio_input_2.file, buffer)
+        shutil.copyfileobj(audio_input.file, buffer)
 
     # 2. Process the audio
-    output_filename = audio_processor.process(
-            audio_path_1="temp_audio_1.wav",
-            audio_path_2=temp_audio_2_path,
-            steps=diffusion_steps,
-            speed=speed
+    output_filename = audio_processor.process_audio_lite(
+            audio_path="temp_audio.wav",
+            pitch_shift_steps=pitch_shift_steps,
+            formant_shift_factor=formant_shift_factor,
+            tempo=tempo
         )
 
     # 3. Return the generated audio file
     return FileResponse(output_filename, media_type="audio/wav")
 
+# @app.post("/process_audio_advanced")
+# async def process_audio_advanced(
+#     diffusion_steps: int,
+#     speed: float,
+#     source_audio_path: str,
+#     ref_audio_path: str
+# ):
+#     # 1. Save uploaded files temporarily
+#     with open(source_audio_path, "wb") as buffer:
+#         shutil.copyfileobj(source_audio_path.file, buffer)
+
+#     if ref_audio_path:
+#         with open(ref_audio_path, "wb") as buffer:
+#             shutil.copyfileobj(ref_audio_path.file, buffer)
+
+#     # 2. Process the audio
+#     output_filename = inference.process_audio_advanced(
+#             source_path=source_audio_path,
+#             ref_path=ref_audio_path,
+#             diffusion_steps=diffusion_steps,
+#             # speed=speed
+#         )
+
+#     # 3. Return the generated audio file
+#     return FileResponse(output_filename, media_type="audio/wav")
+class AudioPayload(BaseModel):
+    diffusion_steps: int
+    source_audio_path: str
+    ref_audio_path: Optional[str] = None
+
+@app.post("/process_audio_advanced")
+async def process_audio_advanced(payload: AudioPayload):
+    # 1. Pass the file paths directly to the inference function
+    print("payload", payload)
+    output_filename = inference.process_audio_advanced(
+        source_path=payload.source_audio_path,
+        ref_path=payload.ref_audio_path,
+        diffusion_steps=payload.diffusion_steps,
+        # speed=payload.speed
+    )
+
+    # 2. Return the generated audio file
+    return FileResponse(output_filename, media_type="audio/wav")
