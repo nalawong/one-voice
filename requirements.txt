@@ -11,3 +11,5 @@ scipy
 seaborn
 soundfile
 streamlit
+fastapi[all]
+typing-extensions
