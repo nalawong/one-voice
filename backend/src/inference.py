@@ -41,14 +41,34 @@ from transformers import Wav2Vec2FeatureExtractor, Wav2Vec2Model
 # Global model cache
 _models_cache = {}
 
+def get_optimal_device():
+    """
+    Automatically detect and return the best available device for inference.
+    Priority: CUDA > MPS (Mac) > CPU
+    """
+    if torch.cuda.is_available():
+        device = torch.device("cuda")
+        print("Using CUDA GPU for inference")
+    elif torch.backends.mps.is_available():
+        device = torch.device("mps")
+        print("Using Mac MPS (Metal Performance Shaders) for inference")
+    else:
+        device = torch.device("cpu")
+        print("Using CPU for inference")
+    return device
+
 def load_models(
-    device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
+    device=None,
     f0_condition=False,
     auto_f0_adjust=False,
     checkpoint=None,
     config=None,
     fp16=True
 ):
+    # Auto-detect device if not provided
+    if device is None:
+        device = get_optimal_device()
+    
     #### Caching model ####
     # Create cache key based on parameters
     cache_key = (str(device), f0_condition, auto_f0_adjust, checkpoint, config, fp16)
@@ -270,7 +290,7 @@ def crossfade(chunk1, chunk2, overlap):
 def process_audio_advanced(source_path: str, 
                     ref_path: str = None, 
                     output_path: str = None,
-                    device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
+                    device=None,
                     f0_condition=False,
                     auto_f0_adjust=False,
                     checkpoint=None,
@@ -287,7 +307,7 @@ def process_audio_advanced(source_path: str,
         source_path: Path to source audio file
         ref_path: Path to reference audio file
         output_path: Path to save output audio file
-        device: PyTorch device to use
+        device: PyTorch device to use (None for auto-detection)
         f0_condition: Whether to use F0 conditioning
         auto_f0_adjust: Whether to automatically adjust F0
         checkpoint: Custom checkpoint path (None for default)
@@ -301,6 +321,10 @@ def process_audio_advanced(source_path: str,
     Returns:
         str: Path to the output file
     """
+    # Auto-detect device if not provided
+    if device is None:
+        device = get_optimal_device()
+    
     output_dir = './examples/output/'
     source_name = os.path.basename(source_path).split(".")[0]
     if ref_path:
@@ -483,7 +507,7 @@ if __name__ == "__main__":
         source_path=source_path,
         ref_path=ref_path,
         # output_path=output_path,
-        device=torch.device("cuda" if torch.cuda.is_available() else "cpu"),
+        device=None,
         f0_condition=False,
         auto_f0_adjust=False,
         checkpoint=None,
