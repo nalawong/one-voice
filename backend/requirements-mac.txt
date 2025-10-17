@@ -28,7 +28,7 @@ hydra-core==1.3.2
 ipython
 matplotlib
 noisereduce
-parselmouth
+# parselmouth  # Commented out due to googleads dependency issue
 pysptk
 pyworld
 seaborn

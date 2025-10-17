@@ -92,7 +92,10 @@ export default function HomePage() {
       {/* Header */}
       <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container mx-auto px-4 py-6">
-          <h1 className="text-4xl font-bold text-center">Voice Masking</h1>
+          <h1 className="text-4xl font-bold text-center">
+            One Voice
+            <span className="ml-2 text-sm font-semibold text-blue-600">PRO</span>
+          </h1>
           <p className="text-center text-muted-foreground mt-2">
             Transform your voice with AI-powered voice masking technology
           </p>
