@@ -75,7 +75,7 @@ export function AudioOutput({ outputAudio, isGenerating, progress }: AudioOutput
         {audioUrl && !isGenerating && (
           <div className="space-y-2">
             <div className="flex items-center space-x-2">
-              <Button
+              {/* <Button
                 onClick={handlePlayPause}
                 variant="outline"
                 size="sm"
@@ -86,7 +86,7 @@ export function AudioOutput({ outputAudio, isGenerating, progress }: AudioOutput
                 ) : (
                   <Play className="h-4 w-4" />
                 )}
-              </Button>
+              </Button> */}
               <audio
                 ref={audioRef}
                 src={audioUrl}

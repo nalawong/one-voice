@@ -303,7 +303,10 @@ def process_audio_advanced(source_path: str,
     """
     output_dir = './examples/output/'
     source_name = os.path.basename(source_path).split(".")[0]
-    target_name = os.path.basename(ref_path).split(".")[0]
+    if ref_path:
+        target_name = os.path.basename(ref_path).split(".")[0]
+    else:
+        target_name = ""
     output_path = os.path.join(output_dir, f"vc_{source_name}_{target_name}_1.0_30_0.7.wav")
     print(f"Starting voice conversion: {source_path} -> {output_path}")
     

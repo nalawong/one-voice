@@ -55,32 +55,22 @@ export default function HomePage() {
     setProgress(0);
     setOutputAudio(null);
 
-    // Simulate generation progress
+    // Simulate generation progress for UI feedback
     const progressInterval = setInterval(() => {
       setProgress(prev => {
-        if (prev >= 100) {
+        if (prev >= 90) { // Stop at 90% to wait for actual API response
           clearInterval(progressInterval);
-          return 100;
+          return 90;
         }
-        return prev + Math.random() * 15;
+        return prev + Math.random() * 10;
       });
     }, 200);
+  };
 
-    // Simulate generation delay
-    setTimeout(() => {
-      clearInterval(progressInterval);
-      setProgress(100);
-      
-      // Create mock output audio blob
-      const mockOutputBlob = new Blob(['Mock generated audio content'], { 
-        type: 'audio/wav' 
-      });
-      
-      setOutputAudio(mockOutputBlob);
-      setIsGenerating(false);
-
-      // Audio history is now handled by the AudioHistory component
-    }, 3000);
+  const handleOutputAudio = (audioBlob: Blob) => {
+    setOutputAudio(audioBlob);
+    setProgress(100);
+    setIsGenerating(false);
   };
 
   const handleReset = () => {
@@ -139,6 +129,7 @@ export default function HomePage() {
               isGenerating={isGenerating}
               inputAudio={inputAudio}
               referenceAudio={referenceAudio}
+              onOutputAudio={handleOutputAudio}
             />
           </div>
 

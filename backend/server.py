@@ -75,21 +75,48 @@ async def process_audio_lite(
 
 #     # 3. Return the generated audio file
 #     return FileResponse(output_filename, media_type="audio/wav")
-class AudioPayload(BaseModel):
-    diffusion_steps: int
-    source_audio_path: str
-    ref_audio_path: Optional[str] = None
 
 @app.post("/process_audio_advanced")
-async def process_audio_advanced(payload: AudioPayload):
-    # 1. Pass the file paths directly to the inference function
-    print("payload", payload)
+async def process_audio_advanced(
+    diffusion_steps: int = Form(...),
+    speed: float = Form(1.0),
+    source_audio: UploadFile = File(...),
+    reference_audio: Optional[UploadFile] = File(None)
+):
+    import uuid
+
+    # 1. Save uploaded files temporarily (with unique filenames)
+    source_audio_filename = f"temp_source_{uuid.uuid4().hex}.wav"
+    ref_audio_filename = f"temp_reference_{uuid.uuid4().hex}.wav" if reference_audio else None
+
+    with open(source_audio_filename, "wb") as source_buffer:
+        shutil.copyfileobj(source_audio.file, source_buffer)
+
+    if reference_audio:
+        with open(ref_audio_filename, "wb") as ref_buffer:
+            shutil.copyfileobj(reference_audio.file, ref_buffer)
+
+    # 2. Process the audio using inference
     output_filename = inference.process_audio_advanced(
-        source_path=payload.source_audio_path,
-        ref_path=payload.ref_audio_path,
-        diffusion_steps=payload.diffusion_steps,
-        # speed=payload.speed
+        source_path=source_audio_filename,
+        ref_path=ref_audio_filename,
+        diffusion_steps=diffusion_steps,
+        # speed=speed,
     )
 
-    # 2. Return the generated audio file
-    return FileResponse(output_filename, media_type="audio/wav")
+    # 3. Return the generated audio file
+    response = FileResponse(output_filename, media_type="audio/wav")
+    
+    # 4. Cleanup - Remove the temp files
+    import os
+    try:
+        os.remove(source_audio_filename)
+    except Exception:
+        pass
+    if reference_audio and ref_audio_filename:
+        try:
+            os.remove(ref_audio_filename)
+        except Exception:
+            pass
+
+    return response

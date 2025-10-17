@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -9,8 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { RotateCcw, Mic, MicOff, Wand2 } from 'lucide-react';
-import { AudioRecorder, saveAudioToHistory } from '@/lib/audio-utils';
+import { RotateCcw, Wand2, Loader2 } from 'lucide-react';
+import { saveAudioToHistory } from '@/lib/audio-utils';
+import { AudioAPI, AudioProcessingRequest } from '@/lib/audio-api';
 
 const mockVoices = [{ id: '1', name: 'Voice 1', gender: 'Male', accent: 'American' }, { id: '2', name: 'Voice 2', gender: 'Female', accent: 'British' }];
 
@@ -26,52 +27,17 @@ interface AudioConfigureProps {
   isGenerating: boolean;
   inputAudio?: Blob | null;
   referenceAudio?: Blob | null;
+  onOutputAudio?: (audioBlob: Blob) => void;
 }
 
-export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, referenceAudio: propReferenceAudio }: AudioConfigureProps) {
+export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, referenceAudio: propReferenceAudio, onOutputAudio }: AudioConfigureProps) {
   const [selectedVoice, setSelectedVoice] = useState<string>('');
-  const [isRecording, setIsRecording] = useState(false);
-  const [referenceAudio, setReferenceAudio] = useState<Blob | null>(null);
-  const [uploadedFileName, setUploadedFileName] = useState<string>('');
   const [isAdvanced, setIsAdvanced] = useState(false);
   const [diffusionSteps, setDiffusionSteps] = useState([50]);
   const [speed, setSpeed] = useState([1.0]);
   const [stepsInput, setStepsInput] = useState('50');
   const [speedInput, setSpeedInput] = useState('1.0');
-  
-  const recorderRef = useRef<AudioRecorder>(new AudioRecorder());
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const handleStartRecording = async () => {
-    try {
-      setIsRecording(true);
-      await recorderRef.current.startRecording();
-    } catch (error) {
-      console.error('Recording failed:', error);
-      setIsRecording(false);
-    }
-  };
-
-  const handleStopRecording = async () => {
-    try {
-      const blob = await recorderRef.current.stopRecording();
-      setReferenceAudio(blob);
-      setIsRecording(false);
-    } catch (error) {
-      console.error('Stop recording failed:', error);
-      setIsRecording(false);
-    }
-  };
-
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (file && (file.type === 'audio/mpeg' || file.type === 'audio/wav' || file.type === 'audio/wave')) {
-      setReferenceAudio(file);
-      setUploadedFileName(file.name);
-    } else {
-      alert('Please select a valid audio file (.mp3 or .wav)');
-    }
-  };
+  const [isProcessing, setIsProcessing] = useState(false);
 
   const handleStepsSliderChange = (value: number[]) => {
     setDiffusionSteps(value);
@@ -115,6 +81,11 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
       return;
     }
 
+    if (!inputAudio) {
+      alert('Please provide input audio first');
+      return;
+    }
+
     // Save input audio to history with current settings
     if (inputAudio) {
       const settings = {
@@ -126,27 +97,52 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
       await saveAudioToHistory(inputAudio, 'recording', undefined, settings, propReferenceAudio || undefined);
     }
     
+    // Call parent's onGenerate for UI state management
     onGenerate({
       voice: selectedVoice,
-      referenceAudio,
+      referenceAudio: propReferenceAudio || null,
       steps: diffusionSteps[0],
       speed: speed[0],
       advanced: isAdvanced,
     });
+
+    // Process audio using the API service
+    setIsProcessing(true);
+    
+    try {
+      const request: AudioProcessingRequest = {
+        diffusionSteps: diffusionSteps[0],
+        speed: speed[0],
+        sourceAudio: inputAudio,
+        referenceAudio: propReferenceAudio || undefined,
+      };
+
+      const response = await AudioAPI.processAudioAdvanced(request);
+
+      if (response.success && response.audioBlob) {
+        // Pass the output audio to the parent component
+        if (onOutputAudio) {
+          onOutputAudio(response.audioBlob);
+        }
+        console.log('Audio processed successfully');
+      } else {
+        throw new Error(response.error || 'Unknown error occurred');
+      }
+    } catch (error) {
+      console.error('Error processing audio:', error);
+      alert(`Error processing audio: ${error instanceof Error ? error.message : 'Unknown error occurred'}`);
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   const handleReset = () => {
     setSelectedVoice('');
-    setReferenceAudio(null);
-    setUploadedFileName('');
     setIsAdvanced(false);
     setDiffusionSteps([50]);
     setSpeed([1.0]);
     setStepsInput('50');
     setSpeedInput('1.0');
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
     onReset();
   };
 
@@ -320,12 +316,16 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
         {/* Generate Button */}
         <Button
           onClick={handleGenerate}
-          disabled={!selectedVoice || isGenerating}
+          disabled={!selectedVoice || isGenerating || isProcessing}
           className="w-full"
           size="lg"
         >
-          <Wand2 className="mr-2 h-4 w-4" />
-          {isGenerating ? 'Generating...' : 'Generate'}
+          {isProcessing ? (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          ) : (
+            <Wand2 className="mr-2 h-4 w-4" />
+          )}
+          {isProcessing ? 'Processing...' : isGenerating ? 'Generating...' : 'Generate'}
         </Button>
       </CardContent>
     </Card>
