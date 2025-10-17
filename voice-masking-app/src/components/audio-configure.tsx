@@ -9,9 +9,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
-import { RotateCcw, Mic, MicOff, Upload, Wand2 } from 'lucide-react';
-import { AudioRecorder, createAudioUrl } from '@/lib/audio-utils';
-import { mockVoices } from '@/lib/mock-data';
+import { RotateCcw, Mic, MicOff, Wand2 } from 'lucide-react';
+import { AudioRecorder, saveAudioToHistory } from '@/lib/audio-utils';
+
+const mockVoices = [{ id: '1', name: 'Voice 1', gender: 'Male', accent: 'American' }, { id: '2', name: 'Voice 2', gender: 'Female', accent: 'British' }];
 
 interface AudioConfigureProps {
   onGenerate: (settings: {
@@ -23,13 +24,14 @@ interface AudioConfigureProps {
   }) => void;
   onReset: () => void;
   isGenerating: boolean;
+  inputAudio?: Blob | null;
+  referenceAudio?: Blob | null;
 }
 
-export function AudioConfigure({ onGenerate, onReset, isGenerating }: AudioConfigureProps) {
+export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, referenceAudio: propReferenceAudio }: AudioConfigureProps) {
   const [selectedVoice, setSelectedVoice] = useState<string>('');
   const [isRecording, setIsRecording] = useState(false);
   const [referenceAudio, setReferenceAudio] = useState<Blob | null>(null);
-  const [referenceAudioUrl, setReferenceAudioUrl] = useState<string | null>(null);
   const [uploadedFileName, setUploadedFileName] = useState<string>('');
   const [isAdvanced, setIsAdvanced] = useState(false);
   const [diffusionSteps, setDiffusionSteps] = useState([50]);
@@ -54,8 +56,6 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating }: AudioConfi
     try {
       const blob = await recorderRef.current.stopRecording();
       setReferenceAudio(blob);
-      const url = createAudioUrl(blob);
-      setReferenceAudioUrl(url);
       setIsRecording(false);
     } catch (error) {
       console.error('Stop recording failed:', error);
@@ -67,8 +67,6 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating }: AudioConfi
     const file = event.target.files?.[0];
     if (file && (file.type === 'audio/mpeg' || file.type === 'audio/wav' || file.type === 'audio/wave')) {
       setReferenceAudio(file);
-      const url = createAudioUrl(file);
-      setReferenceAudioUrl(url);
       setUploadedFileName(file.name);
     } else {
       alert('Please select a valid audio file (.mp3 or .wav)');
@@ -111,12 +109,23 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating }: AudioConfi
     setSpeedInput('1.0');
   };
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!selectedVoice) {
       alert('Please select a voice');
       return;
     }
 
+    // Save input audio to history with current settings
+    if (inputAudio) {
+      const settings = {
+        voice: selectedVoice,
+        steps: diffusionSteps[0],
+        speed: speed[0],
+        advanced: isAdvanced,
+      };
+      await saveAudioToHistory(inputAudio, 'recording', undefined, settings, propReferenceAudio || undefined);
+    }
+    
     onGenerate({
       voice: selectedVoice,
       referenceAudio,
@@ -129,7 +138,6 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating }: AudioConfi
   const handleReset = () => {
     setSelectedVoice('');
     setReferenceAudio(null);
-    setReferenceAudioUrl(null);
     setUploadedFileName('');
     setIsAdvanced(false);
     setDiffusionSteps([50]);
@@ -176,7 +184,7 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating }: AudioConfi
         </div>
 
         {/* Reference Audio Recording */}
-        <div className="space-y-2">
+        {/* <div className="space-y-2">
           <Label>Record using web browser, computer mic</Label>
           <Button
             onClick={isRecording ? handleStopRecording : handleStartRecording}
@@ -196,10 +204,10 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating }: AudioConfi
               </>
             )}
           </Button>
-        </div>
+        </div> */}
 
         {/* Reference Audio Upload */}
-        <div className="space-y-2">
+        {/* <div className="space-y-2">
           <Label>File upload (.mp3, .wav)</Label>
           <Input
             ref={fileInputRef}
@@ -214,7 +222,7 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating }: AudioConfi
               Uploaded: {uploadedFileName}
             </p>
           )}
-        </div>
+        </div> */}
 
         {/* Advanced Toggle */}
         <div className="space-y-2">
@@ -229,7 +237,7 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating }: AudioConfi
         </div>
 
         {/* Advanced Settings Accordion */}
-        <Accordion type="single" collapsible className="w-full">
+        <Accordion type="single" collapsible className="w-full" hidden={!isAdvanced} defaultValue="advanced">
           <AccordionItem value="advanced">
             <AccordionTrigger>Advanced Settings</AccordionTrigger>
             <AccordionContent className="space-y-4">

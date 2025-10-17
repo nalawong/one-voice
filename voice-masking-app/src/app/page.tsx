@@ -4,19 +4,23 @@ import { useState } from 'react';
 import { AudioInput } from '@/components/audio-input';
 import { AudioConfigure } from '@/components/audio-configure';
 import { AudioOutput } from '@/components/audio-output';
-import { GenerationHistoryComponent } from '@/components/generation-history';
-import { mockHistory } from '@/lib/mock-data';
-import { GenerationHistory } from '@/lib/mock-data';
+import { AudioHistory } from '@/components/audio-history';
+import { AudioHistoryItem, saveAudioToHistory } from '@/lib/audio-utils';
 
 export default function HomePage() {
   const [inputAudio, setInputAudio] = useState<Blob | null>(null);
+  const [referenceAudio, setReferenceAudio] = useState<Blob | null>(null);
   const [outputAudio, setOutputAudio] = useState<Blob | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [generationHistory, setGenerationHistory] = useState<GenerationHistory[]>(mockHistory);
+  const [historyRefreshTrigger, setHistoryRefreshTrigger] = useState(0);
 
   const handleInputAudioChange = (audioBlob: Blob | null) => {
     setInputAudio(audioBlob);
+  };
+
+  const handleReferenceAudioChange = (audioBlob: Blob | null) => {
+    setReferenceAudio(audioBlob);
   };
 
   const handleGenerate = async (settings: {
@@ -30,6 +34,22 @@ export default function HomePage() {
       alert('Please provide input audio first');
       return;
     }
+
+    // Save both input and reference audio to history
+    if (inputAudio) {
+      const audioSettings = {
+        voice: settings.voice,
+        steps: settings.steps,
+        speed: settings.speed,
+        advanced: settings.advanced
+      };
+      await saveAudioToHistory(inputAudio, 'recording', undefined, audioSettings, referenceAudio || undefined);
+    }
+
+    // Trigger history refresh after a short delay to allow audio to be saved
+    setTimeout(() => {
+      setHistoryRefreshTrigger(prev => prev + 1);
+    }, 100);
 
     setIsGenerating(true);
     setProgress(0);
@@ -59,29 +79,22 @@ export default function HomePage() {
       setOutputAudio(mockOutputBlob);
       setIsGenerating(false);
 
-      // Add to history
-      const newGeneration: GenerationHistory = {
-        id: Date.now().toString(),
-        timestamp: new Date(),
-        inputAudio: '/mock/input.mp3',
-        outputAudio: '/mock/output.mp3',
-        settings: {
-          voice: settings.voice,
-          steps: settings.steps,
-          speed: settings.speed,
-          advanced: settings.advanced,
-        }
-      };
-
-      setGenerationHistory(prev => [newGeneration, ...prev]);
+      // Audio history is now handled by the AudioHistory component
     }, 3000);
   };
 
   const handleReset = () => {
     setInputAudio(null);
+    setReferenceAudio(null);
     setOutputAudio(null);
     setIsGenerating(false);
     setProgress(0);
+  };
+
+  const handleAudioSelectFromHistory = (audioItem: AudioHistoryItem) => {
+    setInputAudio(audioItem.blob);
+    // Trigger history refresh to ensure UI is up to date
+    setHistoryRefreshTrigger(prev => prev + 1);
   };
 
   return (
@@ -100,12 +113,22 @@ export default function HomePage() {
       <main className="container mx-auto px-4 py-8">
         {/* Three Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          {/* Column 1: Audio Input */}
+          {/* Column 1: Dual Audio Inputs */}
           <div className="space-y-4">
-            <AudioInput 
-              onAudioChange={handleInputAudioChange}
-              onReset={handleReset}
-            />
+             {/* Row 1: Input Audio */}
+             <AudioInput 
+               key="inputAudio"
+               title="Input Audio"
+               onAudioChange={handleInputAudioChange}
+               onReset={handleReset}
+             />
+             {/* Row 2: Reference Audio */}
+             <AudioInput
+               key="targetAudio"
+               title="Reference Audio"
+               onAudioChange={handleReferenceAudioChange}
+               onReset={handleReset}
+             />
           </div>
 
           {/* Column 2: Configure */}
@@ -114,6 +137,8 @@ export default function HomePage() {
               onGenerate={handleGenerate}
               onReset={handleReset}
               isGenerating={isGenerating}
+              inputAudio={inputAudio}
+              referenceAudio={referenceAudio}
             />
           </div>
 
@@ -127,20 +152,22 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* Generation History */}
-        <div className="mt-8">
-          <GenerationHistoryComponent 
-            history={generationHistory}
+        {/* Audio History - Full Width */}
+        <div className="mb-8">
+          <AudioHistory 
             showAll={false}
+            onAudioSelect={handleAudioSelectFromHistory}
+            refreshTrigger={historyRefreshTrigger}
           />
         </div>
+
       </main>
 
       {/* Footer */}
       <footer className="border-t mt-16">
         <div className="container mx-auto px-4 py-6">
           <p className="text-center text-sm text-muted-foreground">
-            Voice Masking - AI-Powered Voice Transformation
+            One Voice - Through every tribe, every tongue
           </p>
         </div>
       </footer>

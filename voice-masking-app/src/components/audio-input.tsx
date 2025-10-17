@@ -5,19 +5,25 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { RotateCcw, Mic, MicOff, Upload, Play, Pause } from 'lucide-react';
+import { RotateCcw, Mic, MicOff } from 'lucide-react';
 import { AudioRecorder, createAudioUrl } from '@/lib/audio-utils';
 
 interface AudioInputProps {
   onAudioChange: (audioBlob: Blob | null) => void;
   onReset: () => void;
+  settings?: {
+    voice: string;
+    steps: number;
+    speed: number;
+    advanced: boolean;
+  };
+  title?: string;
 }
 
-export function AudioInput({ onAudioChange, onReset }: AudioInputProps) {
+export function AudioInput({ onAudioChange, onReset, title = "Audio Input" }: AudioInputProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState<string>('');
   
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -61,26 +67,11 @@ export function AudioInput({ onAudioChange, onReset }: AudioInputProps) {
     }
   };
 
-  const handlePlayPause = () => {
-    if (audioRef.current) {
-      if (isPlaying) {
-        audioRef.current.pause();
-        setIsPlaying(false);
-      } else {
-        audioRef.current.play();
-        setIsPlaying(true);
-      }
-    }
-  };
 
-  const handleAudioEnded = () => {
-    setIsPlaying(false);
-  };
 
   const handleReset = () => {
     setAudioBlob(null);
     setAudioUrl(null);
-    setIsPlaying(false);
     setUploadedFileName('');
     if (audioRef.current) {
       audioRef.current.pause();
@@ -97,7 +88,7 @@ export function AudioInput({ onAudioChange, onReset }: AudioInputProps) {
     <Card className="w-full">
       <CardHeader>
         <CardTitle className="flex items-center justify-between">
-          Audio Input
+          {title}
           <Button
             variant="outline"
             size="sm"
@@ -155,7 +146,7 @@ export function AudioInput({ onAudioChange, onReset }: AudioInputProps) {
           <div className="space-y-2">
             <Label>Audio Player</Label>
             <div className="flex items-center space-x-2">
-              <Button
+              {/* <Button
                 onClick={handlePlayPause}
                 variant="outline"
                 size="sm"
@@ -166,11 +157,10 @@ export function AudioInput({ onAudioChange, onReset }: AudioInputProps) {
                 ) : (
                   <Play className="h-4 w-4" />
                 )}
-              </Button>
+              </Button> */}
               <audio
                 ref={audioRef}
                 src={audioUrl}
-                onEnded={handleAudioEnded}
                 className="flex-1"
                 controls
               />

@@ -78,3 +78,243 @@ export const formatDuration = (seconds: number): string => {
   }
   return `${minutes}:${secs.toString().padStart(2, '0')}`;
 };
+
+export const getAudioDuration = (blob: Blob): Promise<number> => {
+  return new Promise((resolve, reject) => {
+    const audio = new Audio();
+    const url = URL.createObjectURL(blob);
+    
+    audio.onloadedmetadata = () => {
+      URL.revokeObjectURL(url);
+      resolve(audio.duration);
+    };
+    
+    audio.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error('Failed to load audio'));
+    };
+    
+    audio.src = url;
+  });
+};
+
+// Audio History Management
+export interface AudioHistoryItem {
+  id: string;
+  name: string;
+  timestamp: number;
+  size: number;
+  type: 'recording' | 'upload';
+  duration?: number;
+  blob: Blob;
+  referenceBlob?: Blob; // Add reference audio blob
+  outputBlob?: Blob; // Add output audio blob
+  settings?: {
+    voice: string;
+    steps: number;
+    speed: number;
+    advanced: boolean;
+  };
+}
+
+const AUDIO_HISTORY_KEY = 'audio-history';
+const MAX_HISTORY_ITEMS = 50; // Limit to prevent localStorage bloat
+
+export const saveAudioToHistory = async (audioBlob: Blob, type: 'recording' | 'upload', name?: string, settings?: AudioHistoryItem['settings'], referenceBlob?: Blob, outputBlob?: Blob): Promise<AudioHistoryItem> => {
+  
+  console.log('Saving to history', audioBlob, type, name);
+  
+  // Calculate duration
+  let duration: number | undefined;
+  try {
+    duration = await getAudioDuration(audioBlob);
+  } catch (error) {
+    console.warn('Failed to calculate audio duration:', error);
+  }
+  
+  const historyItem: AudioHistoryItem = {
+    id: crypto.randomUUID(),
+    name: name || `${type === 'recording' ? 'Recording' : 'Upload'} - ${new Date().toLocaleString()}`,
+    timestamp: Date.now(),
+    size: audioBlob.size,
+    type,
+    duration,
+    blob: audioBlob,
+    referenceBlob,
+    outputBlob,
+    settings
+  };
+
+
+  // Get existing history
+  const existingHistory = getAudioHistory();
+  
+  // Add new item to beginning of array
+  const updatedHistory = [historyItem, ...existingHistory].slice(0, MAX_HISTORY_ITEMS);
+  
+  // Save to localStorage (we'll store metadata, not the blob itself)
+  const historyMetadata = updatedHistory.map(item => ({
+    id: item.id,
+    name: item.name,
+    timestamp: item.timestamp,
+    size: item.size,
+    type: item.type,
+    duration: item.duration,
+    settings: item.settings,
+    hasReference: !!item.referenceBlob,
+    hasOutput: !!item.outputBlob
+  }));
+  
+  localStorage.setItem(AUDIO_HISTORY_KEY, JSON.stringify(historyMetadata));
+  
+  // Store the actual blob separately (we'll use a simple approach for now)
+  // In a real app, you might want to use IndexedDB for better blob storage
+  const blobKey = `audio-blob-${historyItem.id}`;
+  const reader = new FileReader();
+  reader.onload = () => {
+    localStorage.setItem(blobKey, reader.result as string);
+  };
+  reader.readAsDataURL(audioBlob);
+  
+  // Store reference blob if provided
+  if (referenceBlob) {
+    const referenceBlobKey = `reference-blob-${historyItem.id}`;
+    const referenceReader = new FileReader();
+    referenceReader.onload = () => {
+      localStorage.setItem(referenceBlobKey, referenceReader.result as string);
+    };
+    referenceReader.readAsDataURL(referenceBlob);
+  }
+  
+  // Store output blob if provided
+  if (outputBlob) {
+    const outputBlobKey = `output-blob-${historyItem.id}`;
+    const outputReader = new FileReader();
+    outputReader.onload = () => {
+      localStorage.setItem(outputBlobKey, outputReader.result as string);
+    };
+    outputReader.readAsDataURL(outputBlob);
+  }
+  
+  console.log('Saved to history', historyItem);
+  return historyItem;
+};
+
+export const getAudioHistory = (): AudioHistoryItem[] => {
+  try {
+    const historyData = localStorage.getItem(AUDIO_HISTORY_KEY);
+    console.log('Getting history', historyData);
+    if (!historyData) return [];
+    
+    const metadata = JSON.parse(historyData);
+    
+    // Reconstruct the full history items with blobs
+    return metadata.map((item: Omit<AudioHistoryItem, 'blob' | 'referenceBlob' | 'outputBlob'> & { hasReference?: boolean; hasOutput?: boolean }) => {
+      const blobKey = `audio-blob-${item.id}`;
+      const blobData = localStorage.getItem(blobKey);
+      
+      if (blobData) {
+        // Convert data URL back to blob
+        const byteCharacters = atob(blobData.split(',')[1]);
+        const byteNumbers = new Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const byteArray = new Uint8Array(byteNumbers);
+        const blob = new Blob([byteArray], { type: 'audio/wav' });
+        
+        // Get reference blob if it exists
+        let referenceBlob: Blob | undefined;
+        if (item.hasReference) {
+          const referenceBlobKey = `reference-blob-${item.id}`;
+          const referenceBlobData = localStorage.getItem(referenceBlobKey);
+          if (referenceBlobData) {
+            const refByteCharacters = atob(referenceBlobData.split(',')[1]);
+            const refByteNumbers = new Array(refByteCharacters.length);
+            for (let i = 0; i < refByteCharacters.length; i++) {
+              refByteNumbers[i] = refByteCharacters.charCodeAt(i);
+            }
+            const refByteArray = new Uint8Array(refByteNumbers);
+            referenceBlob = new Blob([refByteArray], { type: 'audio/wav' });
+          }
+        }
+        
+        // Get output blob if it exists
+        let outputBlob: Blob | undefined;
+        if (item.hasOutput) {
+          const outputBlobKey = `output-blob-${item.id}`;
+          const outputBlobData = localStorage.getItem(outputBlobKey);
+          if (outputBlobData) {
+            const outByteCharacters = atob(outputBlobData.split(',')[1]);
+            const outByteNumbers = new Array(outByteCharacters.length);
+            for (let i = 0; i < outByteCharacters.length; i++) {
+              outByteNumbers[i] = outByteCharacters.charCodeAt(i);
+            }
+            const outByteArray = new Uint8Array(outByteNumbers);
+            outputBlob = new Blob([outByteArray], { type: 'audio/wav' });
+          }
+        }
+        
+        return {
+          ...item,
+          blob,
+          referenceBlob,
+          outputBlob
+        };
+      }
+      
+      return null;
+    }).filter(Boolean);
+  } catch (error) {
+    console.error('Error loading audio history:', error);
+    return [];
+  }
+};
+
+export const removeAudioFromHistory = (id: string): void => {
+  try {
+    // Remove from metadata
+    const existingHistory = getAudioHistory();
+    const updatedHistory = existingHistory.filter(item => item.id !== id);
+    
+    const historyMetadata = updatedHistory.map(item => ({
+      id: item.id,
+      name: item.name,
+      timestamp: item.timestamp,
+      size: item.size,
+      type: item.type,
+      duration: item.duration,
+      settings: item.settings,
+      hasReference: !!item.referenceBlob,
+      hasOutput: !!item.outputBlob
+    }));
+    
+    localStorage.setItem(AUDIO_HISTORY_KEY, JSON.stringify(historyMetadata));
+    
+    // Remove blob data
+    localStorage.removeItem(`audio-blob-${id}`);
+    localStorage.removeItem(`reference-blob-${id}`);
+    localStorage.removeItem(`output-blob-${id}`);
+  } catch (error) {
+    console.error('Error removing audio from history:', error);
+  }
+};
+
+export const clearAudioHistory = (): void => {
+  try {
+    // Get all history items to remove their blob data
+    const history = getAudioHistory();
+    
+    // Remove all blob entries
+    history.forEach(item => {
+      localStorage.removeItem(`audio-blob-${item.id}`);
+      localStorage.removeItem(`reference-blob-${item.id}`);
+      localStorage.removeItem(`output-blob-${item.id}`);
+    });
+    
+    // Remove metadata
+    localStorage.removeItem(AUDIO_HISTORY_KEY);
+  } catch (error) {
+    console.error('Error clearing audio history:', error);
+  }
+};
