@@ -40,29 +40,46 @@ export function LandingPage() {
     <div className="w-full bg-white text-gray-900">
       {/* Hero Section */}
       <motion.section
-        className="text-center py-24 px-4"
+        className="relative text-center py-24 px-4 overflow-hidden"
         initial="hidden"
         animate="visible"
         variants={sectionVariants}
       >
-        <h1 className="text-5xl md:text-7xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-purple-500 pb-4">
-          One Voice
-        </h1>
-        <p className="text-xl md:text-2xl text-gray-600 max-w-3xl mx-auto mt-4">
-          Transform your voice with AI-powered masking technology. Protect your privacy, create unique content, and sound how you want.
-        </p>
-        <div className="mt-12">
-          <AnimatedSoundWave />
-        </div>
-        <div className="mt-12 flex justify-center gap-4">
-          <Link href="/pro">
-            <Button size="lg" className="bg-blue-600 hover:bg-blue-700 text-white font-semibold text-lg px-8 py-6">
-              Try The App
-            </Button>
-          </Link>
-          <Button size="lg" variant="outline" className="font-semibold text-lg px-8 py-6 border-blue-500 text-blue-400 hover:bg-blue-900/20 hover:text-blue-300">
-            Learn More
-          </Button>
+        {/* Video Background */}
+        <video
+          className="absolute inset-0 w-full h-full object-cover z-0"
+          autoPlay
+          loop
+          muted
+          playsInline
+        >
+          <source src="/Tribal_Bible_Reading_and_Recording.mp4" type="video/mp4" />
+        </video>
+        
+        {/* Overlay for better text readability */}
+        <div className="absolute inset-0 bg-black/40 z-10"></div>
+        
+        {/* Content positioned above overlay */}
+        <div className="relative z-20">
+          <h1 className="text-5xl md:text-7xl font-bold text-white pb-4">
+            One Voice
+          </h1>
+          <p className="text-xl md:text-2xl text-white max-w-3xl mx-auto mt-4">
+            Transform your voice with AI-powered masking technology. Protect your privacy, create unique content, and sound how you want.
+          </p>
+          <div className="mt-12">
+            <AnimatedSoundWave />
+          </div>
+          <div className="mt-12 flex justify-center gap-4">
+            <Link href="/pro">
+              <Button size="lg" className="bg-blue-600 hover:bg-blue-700 hover:cursor-pointer text-white font-semibold text-lg px-8 py-6">
+                Try The App
+              </Button>
+            </Link>
+            {/* <Button size="lg" variant="outline" className="font-semibold text-lg px-8 py-6 border-blue-500 text-blue-400 hover:bg-blue-900/20 hover:text-blue-300">
+              Learn More
+            </Button> */}
+          </div>
         </div>
       </motion.section>
 
