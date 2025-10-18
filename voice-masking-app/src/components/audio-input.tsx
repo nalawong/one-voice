@@ -206,6 +206,8 @@ export function AudioInput({ onInputAudioChange, onReferenceAudioChange, inputAu
             </div>
           )}
         </div>
+        
+        <hr className="my-6 border-t border-gray-300 dark:border-gray-700" />
 
         {/* Reference Audio Section */}
         <div className="space-y-4">

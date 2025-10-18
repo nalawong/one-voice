@@ -6,6 +6,8 @@ import { AudioConfigure } from '@/components/audio-configure';
 import { AudioOutput } from '@/components/audio-output';
 import { AudioHistory } from '@/components/audio-history';
 import { AudioHistoryItem, saveAudioToHistory, updateAudioHistoryWithOutput, updateMostRecentHistoryWithOutput } from '@/lib/audio-utils';
+import Link from 'next/link';
+import { Button } from '@/components/ui/button';
 
 export default function HomePage() {
   const [inputAudio, setInputAudio] = useState<Blob | null>(null);
@@ -142,13 +144,24 @@ export default function HomePage() {
       {/* Header */}
       <header className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
         <div className="container mx-auto px-4 py-6">
-          <h1 className="text-4xl font-bold text-center">
-            One Voice
-            <span className="ml-2 text-sm font-semibold text-blue-600 border-2 border-blue-600 rounded-md px-2 py-1">PRO</span>
-          </h1>
-          <p className="text-center text-muted-foreground mt-2">
-            Transform your voice with AI-powered voice masking technology
-          </p>
+          <div className="flex justify-between items-center">
+            <div className="flex-1">
+              <h1 className="text-4xl font-bold text-center">
+                One Voice
+                <span className="ml-2 text-sm font-semibold text-blue-600 border-2 border-blue-600 rounded-md px-2 py-1">PRO</span>
+              </h1>
+              <p className="text-center text-muted-foreground mt-2">
+                Transform your voice with AI-powered voice masking technology
+              </p>
+            </div>
+            <div className="ml-4">
+              <Link href="/mini">
+                <Button variant="outline" size="sm">
+                  Try Mini Version
+                </Button>
+              </Link>
+            </div>
+          </div>
         </div>
       </header>
 
