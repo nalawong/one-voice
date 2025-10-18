@@ -203,13 +203,15 @@ export const saveAudioToHistory = async (audioBlob: Blob, type: 'recording' | 'u
 export const getAudioHistory = (): AudioHistoryItem[] => {
   try {
     const historyData = localStorage.getItem(AUDIO_HISTORY_KEY);
-    console.log('Getting history', historyData);
+    console.log('Getting history, data length:', historyData?.length);
     if (!historyData) return [];
     
     const metadata = JSON.parse(historyData);
+    console.log('Parsed metadata items:', metadata.length);
     
     // Reconstruct the full history items with blobs
     return metadata.map((item: Omit<AudioHistoryItem, 'blob' | 'referenceBlob' | 'outputBlob'> & { hasReference?: boolean; hasOutput?: boolean }) => {
+      console.log('Processing item:', item.id, 'hasOutput:', item.hasOutput);
       const blobKey = `audio-blob-${item.id}`;
       const blobData = localStorage.getItem(blobKey);
       
@@ -242,6 +244,7 @@ export const getAudioHistory = (): AudioHistoryItem[] => {
         // Get output blob if it exists
         let outputBlob: Blob | undefined;
         if (item.hasOutput) {
+          console.log('Loading output blob for item:', item.id);
           const outputBlobKey = `output-blob-${item.id}`;
           const outputBlobData = localStorage.getItem(outputBlobKey);
           if (outputBlobData) {
@@ -252,15 +255,28 @@ export const getAudioHistory = (): AudioHistoryItem[] => {
             }
             const outByteArray = new Uint8Array(outByteNumbers);
             outputBlob = new Blob([outByteArray], { type: 'audio/wav' });
+            console.log('Successfully loaded output blob, size:', outputBlob.size);
+          } else {
+            console.log('No output blob data found for item:', item.id);
           }
+        } else {
+          console.log('Item has no output flag:', item.id);
         }
         
-        return {
+        const result = {
           ...item,
           blob,
           referenceBlob,
           outputBlob
         };
+        
+        console.log('Returning history item:', {
+          id: result.id,
+          hasOutput: !!result.outputBlob,
+          outputSize: result.outputBlob?.size || 0
+        });
+        
+        return result;
       }
       
       return null;
@@ -297,6 +313,124 @@ export const removeAudioFromHistory = (id: string): void => {
     localStorage.removeItem(`output-blob-${id}`);
   } catch (error) {
     console.error('Error removing audio from history:', error);
+  }
+};
+
+export const updateAudioHistoryWithOutput = async (historyId: string, outputBlob: Blob): Promise<void> => {
+  try {
+    console.log('Updating history item with output audio', historyId, 'blob size:', outputBlob.size);
+    
+    // Get existing metadata from localStorage
+    const historyData = localStorage.getItem(AUDIO_HISTORY_KEY);
+    if (!historyData) {
+      console.error('No history found');
+      return;
+    }
+    
+    const metadata = JSON.parse(historyData);
+    console.log('Found metadata items:', metadata.length);
+    const itemIndex = metadata.findIndex((item: { id: string }) => item.id === historyId);
+    
+    if (itemIndex === -1) {
+      console.error('History item not found:', historyId);
+      console.log('Available IDs:', metadata.map((item: { id: string }) => item.id));
+      return;
+    }
+    
+    console.log('Found item at index:', itemIndex);
+    
+    // Update the metadata to mark that this item has output
+    const updatedMetadata = [...metadata];
+    updatedMetadata[itemIndex] = {
+      ...updatedMetadata[itemIndex],
+      hasOutput: true
+    };
+    
+    console.log('Updated metadata for item:', updatedMetadata[itemIndex]);
+    
+    // Save updated metadata
+    localStorage.setItem(AUDIO_HISTORY_KEY, JSON.stringify(updatedMetadata));
+    console.log('Saved updated metadata to localStorage');
+    
+    // Store the output blob and wait for it to complete
+    const outputBlobKey = `output-blob-${historyId}`;
+    await new Promise<void>((resolve, reject) => {
+      const outputReader = new FileReader();
+      outputReader.onload = () => {
+        localStorage.setItem(outputBlobKey, outputReader.result as string);
+        console.log('Successfully stored output blob in localStorage with key:', outputBlobKey);
+        resolve();
+      };
+      outputReader.onerror = (error) => {
+        console.error('Error reading output blob:', error);
+        reject(error);
+      };
+      outputReader.readAsDataURL(outputBlob);
+    });
+    
+    console.log('Output blob save completed');
+    
+  } catch (error) {
+    console.error('Error updating audio history with output:', error);
+    throw error;
+  }
+};
+
+export const updateMostRecentHistoryWithOutput = async (outputBlob: Blob): Promise<void> => {
+  try {
+    console.log('Updating most recent history item with output audio, blob size:', outputBlob.size);
+    
+    // Get existing metadata from localStorage
+    const historyData = localStorage.getItem(AUDIO_HISTORY_KEY);
+    if (!historyData) {
+      console.error('No history found');
+      return;
+    }
+    
+    const metadata = JSON.parse(historyData);
+    if (metadata.length === 0) {
+      console.error('No history items found');
+      return;
+    }
+    
+    // Get the most recent item (first in the array)
+    const mostRecentItem = metadata[0];
+    console.log('Most recent history item:', mostRecentItem.id);
+    
+    // Update the metadata to mark that this item has output
+    const updatedMetadata = [...metadata];
+    updatedMetadata[0] = {
+      ...updatedMetadata[0],
+      hasOutput: true
+    };
+    
+    console.log('Updated metadata for most recent item:', updatedMetadata[0]);
+    
+    // Save updated metadata
+    localStorage.setItem(AUDIO_HISTORY_KEY, JSON.stringify(updatedMetadata));
+    console.log('Saved updated metadata to localStorage');
+    
+    // Store the output blob and wait for it to complete
+    const outputBlobKey = `output-blob-${mostRecentItem.id}`;
+    await new Promise<void>((resolve, reject) => {
+      const outputReader = new FileReader();
+      outputReader.onload = () => {
+        localStorage.setItem(outputBlobKey, outputReader.result as string);
+        console.log('Successfully stored output blob in localStorage with key:', outputBlobKey);
+        resolve();
+      };
+      outputReader.onerror = (error) => {
+        console.error('Error reading output blob:', error);
+        reject(error);
+      };
+      outputReader.readAsDataURL(outputBlob);
+    });
+    
+    console.log('Output blob save completed for most recent item');
+    
+  } catch (error) {
+    console.error('Error updating most recent audio history with output:', error);
+    throw error;
   }
 };
 
