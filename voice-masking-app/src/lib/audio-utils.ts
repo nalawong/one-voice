@@ -118,7 +118,65 @@ export interface AudioHistoryItem {
 }
 
 const AUDIO_HISTORY_KEY = 'audio-history';
-const MAX_HISTORY_ITEMS = 50; // Limit to prevent localStorage bloat
+const DB_NAME = 'AudioHistoryDB';
+const DB_VERSION = 1;
+const STORE_NAME = 'audioBlobs';
+
+// IndexedDB helper functions
+const openDB = (): Promise<IDBDatabase> => {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => resolve(request.result);
+    
+    request.onupgradeneeded = (event) => {
+      const db = (event.target as IDBOpenDBRequest).result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+    };
+  });
+};
+
+const saveBlobToIndexedDB = async (id: string, blob: Blob): Promise<void> => {
+  const db = await openDB();
+  const transaction = db.transaction([STORE_NAME], 'readwrite');
+  const store = transaction.objectStore(STORE_NAME);
+  
+  return new Promise((resolve, reject) => {
+    const request = store.put({ id, blob });
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+};
+
+const getBlobFromIndexedDB = async (id: string): Promise<Blob | null> => {
+  const db = await openDB();
+  const transaction = db.transaction([STORE_NAME], 'readonly');
+  const store = transaction.objectStore(STORE_NAME);
+  
+  return new Promise((resolve, reject) => {
+    const request = store.get(id);
+    request.onsuccess = () => {
+      const result = request.result;
+      resolve(result ? result.blob : null);
+    };
+    request.onerror = () => reject(request.error);
+  });
+};
+
+const deleteBlobFromIndexedDB = async (id: string): Promise<void> => {
+  const db = await openDB();
+  const transaction = db.transaction([STORE_NAME], 'readwrite');
+  const store = transaction.objectStore(STORE_NAME);
+  
+  return new Promise((resolve, reject) => {
+    const request = store.delete(id);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+};
 
 export const saveAudioToHistory = async (audioBlob: Blob, type: 'recording' | 'upload', name?: string, settings?: AudioHistoryItem['settings'], referenceBlob?: Blob, outputBlob?: Blob): Promise<AudioHistoryItem> => {
   
@@ -147,10 +205,10 @@ export const saveAudioToHistory = async (audioBlob: Blob, type: 'recording' | 'u
 
 
   // Get existing history
-  const existingHistory = getAudioHistory();
+  const existingHistory = await getAudioHistory();
   
   // Add new item to beginning of array
-  const updatedHistory = [historyItem, ...existingHistory].slice(0, MAX_HISTORY_ITEMS);
+  const updatedHistory = [historyItem, ...existingHistory];
   
   // Save to localStorage (we'll store metadata, not the blob itself)
   const historyMetadata = updatedHistory.map(item => ({
@@ -167,40 +225,68 @@ export const saveAudioToHistory = async (audioBlob: Blob, type: 'recording' | 'u
   
   localStorage.setItem(AUDIO_HISTORY_KEY, JSON.stringify(historyMetadata));
   
-  // Store the actual blob separately (we'll use a simple approach for now)
-  // In a real app, you might want to use IndexedDB for better blob storage
-  const blobKey = `audio-blob-${historyItem.id}`;
-  const reader = new FileReader();
-  reader.onload = () => {
-    localStorage.setItem(blobKey, reader.result as string);
-  };
-  reader.readAsDataURL(audioBlob);
-  
-  // Store reference blob if provided
-  if (referenceBlob) {
-    const referenceBlobKey = `reference-blob-${historyItem.id}`;
-    const referenceReader = new FileReader();
-    referenceReader.onload = () => {
-      localStorage.setItem(referenceBlobKey, referenceReader.result as string);
-    };
-    referenceReader.readAsDataURL(referenceBlob);
-  }
-  
-  // Store output blob if provided
-  if (outputBlob) {
-    const outputBlobKey = `output-blob-${historyItem.id}`;
-    const outputReader = new FileReader();
-    outputReader.onload = () => {
-      localStorage.setItem(outputBlobKey, outputReader.result as string);
-    };
-    outputReader.readAsDataURL(outputBlob);
+  // Store blobs in IndexedDB for better storage capacity
+  try {
+    await saveBlobToIndexedDB(`audio-${historyItem.id}`, audioBlob);
+    
+    if (referenceBlob) {
+      await saveBlobToIndexedDB(`reference-${historyItem.id}`, referenceBlob);
+    }
+    
+    if (outputBlob) {
+      await saveBlobToIndexedDB(`output-${historyItem.id}`, outputBlob);
+    }
+  } catch (error) {
+    console.error('Error saving blobs to IndexedDB:', error);
+    // Fallback: try to save to localStorage with error handling
+    try {
+      const blobKey = `audio-blob-${historyItem.id}`;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          localStorage.setItem(blobKey, reader.result as string);
+        } catch (storageError) {
+          console.error('localStorage quota exceeded:', storageError);
+          // If localStorage is full, we could implement a cleanup strategy here
+        }
+      };
+      reader.readAsDataURL(audioBlob);
+      
+      if (referenceBlob) {
+        const referenceBlobKey = `reference-blob-${historyItem.id}`;
+        const referenceReader = new FileReader();
+        referenceReader.onload = () => {
+          try {
+            localStorage.setItem(referenceBlobKey, referenceReader.result as string);
+          } catch (storageError) {
+            console.error('localStorage quota exceeded for reference:', storageError);
+          }
+        };
+        referenceReader.readAsDataURL(referenceBlob);
+      }
+      
+      if (outputBlob) {
+        const outputBlobKey = `output-blob-${historyItem.id}`;
+        const outputReader = new FileReader();
+        outputReader.onload = () => {
+          try {
+            localStorage.setItem(outputBlobKey, outputReader.result as string);
+          } catch (storageError) {
+            console.error('localStorage quota exceeded for output:', storageError);
+          }
+        };
+        outputReader.readAsDataURL(outputBlob);
+      }
+    } catch (fallbackError) {
+      console.error('Fallback storage also failed:', fallbackError);
+    }
   }
   
   console.log('Saved to history', historyItem);
   return historyItem;
 };
 
-export const getAudioHistory = (): AudioHistoryItem[] => {
+export const getAudioHistory = async (): Promise<AudioHistoryItem[]> => {
   try {
     const historyData = localStorage.getItem(AUDIO_HISTORY_KEY);
     console.log('Getting history, data length:', historyData?.length);
@@ -210,87 +296,139 @@ export const getAudioHistory = (): AudioHistoryItem[] => {
     console.log('Parsed metadata items:', metadata.length);
     
     // Reconstruct the full history items with blobs
-    return metadata.map((item: Omit<AudioHistoryItem, 'blob' | 'referenceBlob' | 'outputBlob'> & { hasReference?: boolean; hasOutput?: boolean }) => {
-      console.log('Processing item:', item.id, 'hasOutput:', item.hasOutput);
-      const blobKey = `audio-blob-${item.id}`;
-      const blobData = localStorage.getItem(blobKey);
-      
-      if (blobData) {
-        // Convert data URL back to blob
-        const byteCharacters = atob(blobData.split(',')[1]);
-        const byteNumbers = new Array(byteCharacters.length);
-        for (let i = 0; i < byteCharacters.length; i++) {
-          byteNumbers[i] = byteCharacters.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        const blob = new Blob([byteArray], { type: 'audio/wav' });
+    const historyItems = await Promise.all(
+      metadata.map(async (item: Omit<AudioHistoryItem, 'blob' | 'referenceBlob' | 'outputBlob'> & { hasReference?: boolean; hasOutput?: boolean }) => {
+        console.log('Processing item:', item.id, 'hasOutput:', item.hasOutput);
         
-        // Get reference blob if it exists
-        let referenceBlob: Blob | undefined;
-        if (item.hasReference) {
-          const referenceBlobKey = `reference-blob-${item.id}`;
-          const referenceBlobData = localStorage.getItem(referenceBlobKey);
-          if (referenceBlobData) {
-            const refByteCharacters = atob(referenceBlobData.split(',')[1]);
-            const refByteNumbers = new Array(refByteCharacters.length);
-            for (let i = 0; i < refByteCharacters.length; i++) {
-              refByteNumbers[i] = refByteCharacters.charCodeAt(i);
+        try {
+          // Try to load from IndexedDB first
+          const blob = await getBlobFromIndexedDB(`audio-${item.id}`);
+          
+          if (blob) {
+            // Get reference blob if it exists
+            let referenceBlob: Blob | undefined;
+            if (item.hasReference) {
+              referenceBlob = await getBlobFromIndexedDB(`reference-${item.id}`) || undefined;
             }
-            const refByteArray = new Uint8Array(refByteNumbers);
-            referenceBlob = new Blob([refByteArray], { type: 'audio/wav' });
-          }
-        }
-        
-        // Get output blob if it exists
-        let outputBlob: Blob | undefined;
-        if (item.hasOutput) {
-          console.log('Loading output blob for item:', item.id);
-          const outputBlobKey = `output-blob-${item.id}`;
-          const outputBlobData = localStorage.getItem(outputBlobKey);
-          if (outputBlobData) {
-            const outByteCharacters = atob(outputBlobData.split(',')[1]);
-            const outByteNumbers = new Array(outByteCharacters.length);
-            for (let i = 0; i < outByteCharacters.length; i++) {
-              outByteNumbers[i] = outByteCharacters.charCodeAt(i);
+            
+            // Get output blob if it exists
+            let outputBlob: Blob | undefined;
+            if (item.hasOutput) {
+              console.log('Loading output blob for item:', item.id);
+              outputBlob = await getBlobFromIndexedDB(`output-${item.id}`) || undefined;
+              if (outputBlob) {
+                console.log('Successfully loaded output blob, size:', outputBlob.size);
+              } else {
+                console.log('No output blob data found for item:', item.id);
+              }
+            } else {
+              console.log('Item has no output flag:', item.id);
             }
-            const outByteArray = new Uint8Array(outByteNumbers);
-            outputBlob = new Blob([outByteArray], { type: 'audio/wav' });
-            console.log('Successfully loaded output blob, size:', outputBlob.size);
+            
+            const result = {
+              ...item,
+              blob,
+              referenceBlob,
+              outputBlob
+            };
+            
+            console.log('Returning history item:', {
+              id: result.id,
+              hasOutput: !!result.outputBlob,
+              outputSize: result.outputBlob?.size || 0
+            });
+            
+            return result;
           } else {
-            console.log('No output blob data found for item:', item.id);
+            // Fallback to localStorage if IndexedDB doesn't have the blob
+            console.log('Blob not found in IndexedDB, trying localStorage fallback for item:', item.id);
+            const blobKey = `audio-blob-${item.id}`;
+            const blobData = localStorage.getItem(blobKey);
+            
+            if (blobData) {
+              // Convert data URL back to blob
+              const byteCharacters = atob(blobData.split(',')[1]);
+              const byteNumbers = new Array(byteCharacters.length);
+              for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+              }
+              const byteArray = new Uint8Array(byteNumbers);
+              const blob = new Blob([byteArray], { type: 'audio/wav' });
+              
+              // Get reference blob if it exists
+              let referenceBlob: Blob | undefined;
+              if (item.hasReference) {
+                const referenceBlobKey = `reference-blob-${item.id}`;
+                const referenceBlobData = localStorage.getItem(referenceBlobKey);
+                if (referenceBlobData) {
+                  const refByteCharacters = atob(referenceBlobData.split(',')[1]);
+                  const refByteNumbers = new Array(refByteCharacters.length);
+                  for (let i = 0; i < refByteCharacters.length; i++) {
+                    refByteNumbers[i] = refByteCharacters.charCodeAt(i);
+                  }
+                  const refByteArray = new Uint8Array(refByteNumbers);
+                  referenceBlob = new Blob([refByteArray], { type: 'audio/wav' });
+                }
+              }
+              
+              // Get output blob if it exists
+              let outputBlob: Blob | undefined;
+              if (item.hasOutput) {
+                console.log('Loading output blob for item:', item.id);
+                const outputBlobKey = `output-blob-${item.id}`;
+                const outputBlobData = localStorage.getItem(outputBlobKey);
+                if (outputBlobData) {
+                  const outByteCharacters = atob(outputBlobData.split(',')[1]);
+                  const outByteNumbers = new Array(outByteCharacters.length);
+                  for (let i = 0; i < outByteCharacters.length; i++) {
+                    outByteNumbers[i] = outByteCharacters.charCodeAt(i);
+                  }
+                  const outByteArray = new Uint8Array(outByteNumbers);
+                  outputBlob = new Blob([outByteArray], { type: 'audio/wav' });
+                  console.log('Successfully loaded output blob, size:', outputBlob.size);
+                } else {
+                  console.log('No output blob data found for item:', item.id);
+                }
+              } else {
+                console.log('Item has no output flag:', item.id);
+              }
+              
+              const result = {
+                ...item,
+                blob,
+                referenceBlob,
+                outputBlob
+              };
+              
+              console.log('Returning history item from localStorage:', {
+                id: result.id,
+                hasOutput: !!result.outputBlob,
+                outputSize: result.outputBlob?.size || 0
+              });
+              
+              return result;
+            }
           }
-        } else {
-          console.log('Item has no output flag:', item.id);
+          
+          return null;
+        } catch (error) {
+          console.error('Error loading blob for item:', item.id, error);
+          return null;
         }
-        
-        const result = {
-          ...item,
-          blob,
-          referenceBlob,
-          outputBlob
-        };
-        
-        console.log('Returning history item:', {
-          id: result.id,
-          hasOutput: !!result.outputBlob,
-          outputSize: result.outputBlob?.size || 0
-        });
-        
-        return result;
-      }
-      
-      return null;
-    }).filter(Boolean);
+      })
+    );
+    
+    return historyItems.filter(Boolean);
   } catch (error) {
     console.error('Error loading audio history:', error);
     return [];
   }
 };
 
-export const removeAudioFromHistory = (id: string): void => {
+export const removeAudioFromHistory = async (id: string): Promise<void> => {
   try {
     // Remove from metadata
-    const existingHistory = getAudioHistory();
+    const existingHistory = await getAudioHistory();
     const updatedHistory = existingHistory.filter(item => item.id !== id);
     
     const historyMetadata = updatedHistory.map(item => ({
@@ -307,7 +445,16 @@ export const removeAudioFromHistory = (id: string): void => {
     
     localStorage.setItem(AUDIO_HISTORY_KEY, JSON.stringify(historyMetadata));
     
-    // Remove blob data
+    // Remove blob data from IndexedDB
+    try {
+      await deleteBlobFromIndexedDB(`audio-${id}`);
+      await deleteBlobFromIndexedDB(`reference-${id}`);
+      await deleteBlobFromIndexedDB(`output-${id}`);
+    } catch (indexedDBError) {
+      console.error('Error removing blobs from IndexedDB:', indexedDBError);
+    }
+    
+    // Also remove from localStorage as fallback
     localStorage.removeItem(`audio-blob-${id}`);
     localStorage.removeItem(`reference-blob-${id}`);
     localStorage.removeItem(`output-blob-${id}`);
@@ -352,21 +499,33 @@ export const updateAudioHistoryWithOutput = async (historyId: string, outputBlob
     localStorage.setItem(AUDIO_HISTORY_KEY, JSON.stringify(updatedMetadata));
     console.log('Saved updated metadata to localStorage');
     
-    // Store the output blob and wait for it to complete
-    const outputBlobKey = `output-blob-${historyId}`;
-    await new Promise<void>((resolve, reject) => {
-      const outputReader = new FileReader();
-      outputReader.onload = () => {
-        localStorage.setItem(outputBlobKey, outputReader.result as string);
-        console.log('Successfully stored output blob in localStorage with key:', outputBlobKey);
-        resolve();
-      };
-      outputReader.onerror = (error) => {
-        console.error('Error reading output blob:', error);
-        reject(error);
-      };
-      outputReader.readAsDataURL(outputBlob);
-    });
+    // Store the output blob in IndexedDB
+    try {
+      await saveBlobToIndexedDB(`output-${historyId}`, outputBlob);
+      console.log('Successfully stored output blob in IndexedDB with key:', `output-${historyId}`);
+    } catch (indexedDBError) {
+      console.error('Error storing output blob in IndexedDB:', indexedDBError);
+      // Fallback to localStorage
+      const outputBlobKey = `output-blob-${historyId}`;
+      await new Promise<void>((resolve, reject) => {
+        const outputReader = new FileReader();
+        outputReader.onload = () => {
+          try {
+            localStorage.setItem(outputBlobKey, outputReader.result as string);
+            console.log('Successfully stored output blob in localStorage with key:', outputBlobKey);
+            resolve();
+          } catch (storageError) {
+            console.error('localStorage quota exceeded for output:', storageError);
+            reject(storageError);
+          }
+        };
+        outputReader.onerror = (error) => {
+          console.error('Error reading output blob:', error);
+          reject(error);
+        };
+        outputReader.readAsDataURL(outputBlob);
+      });
+    }
     
     console.log('Output blob save completed');
     
@@ -410,21 +569,33 @@ export const updateMostRecentHistoryWithOutput = async (outputBlob: Blob): Promi
     localStorage.setItem(AUDIO_HISTORY_KEY, JSON.stringify(updatedMetadata));
     console.log('Saved updated metadata to localStorage');
     
-    // Store the output blob and wait for it to complete
-    const outputBlobKey = `output-blob-${mostRecentItem.id}`;
-    await new Promise<void>((resolve, reject) => {
-      const outputReader = new FileReader();
-      outputReader.onload = () => {
-        localStorage.setItem(outputBlobKey, outputReader.result as string);
-        console.log('Successfully stored output blob in localStorage with key:', outputBlobKey);
-        resolve();
-      };
-      outputReader.onerror = (error) => {
-        console.error('Error reading output blob:', error);
-        reject(error);
-      };
-      outputReader.readAsDataURL(outputBlob);
-    });
+    // Store the output blob in IndexedDB
+    try {
+      await saveBlobToIndexedDB(`output-${mostRecentItem.id}`, outputBlob);
+      console.log('Successfully stored output blob in IndexedDB with key:', `output-${mostRecentItem.id}`);
+    } catch (indexedDBError) {
+      console.error('Error storing output blob in IndexedDB:', indexedDBError);
+      // Fallback to localStorage
+      const outputBlobKey = `output-blob-${mostRecentItem.id}`;
+      await new Promise<void>((resolve, reject) => {
+        const outputReader = new FileReader();
+        outputReader.onload = () => {
+          try {
+            localStorage.setItem(outputBlobKey, outputReader.result as string);
+            console.log('Successfully stored output blob in localStorage with key:', outputBlobKey);
+            resolve();
+          } catch (storageError) {
+            console.error('localStorage quota exceeded for output:', storageError);
+            reject(storageError);
+          }
+        };
+        outputReader.onerror = (error) => {
+          console.error('Error reading output blob:', error);
+          reject(error);
+        };
+        outputReader.readAsDataURL(outputBlob);
+      });
+    }
     
     console.log('Output blob save completed for most recent item');
     
@@ -434,12 +605,23 @@ export const updateMostRecentHistoryWithOutput = async (outputBlob: Blob): Promi
   }
 };
 
-export const clearAudioHistory = (): void => {
+export const clearAudioHistory = async (): Promise<void> => {
   try {
     // Get all history items to remove their blob data
-    const history = getAudioHistory();
+    const history = await getAudioHistory();
     
-    // Remove all blob entries
+    // Remove all blob entries from IndexedDB
+    for (const item of history) {
+      try {
+        await deleteBlobFromIndexedDB(`audio-${item.id}`);
+        await deleteBlobFromIndexedDB(`reference-${item.id}`);
+        await deleteBlobFromIndexedDB(`output-${item.id}`);
+      } catch (indexedDBError) {
+        console.error('Error removing blobs from IndexedDB for item:', item.id, indexedDBError);
+      }
+    }
+    
+    // Also remove from localStorage as fallback
     history.forEach(item => {
       localStorage.removeItem(`audio-blob-${item.id}`);
       localStorage.removeItem(`reference-blob-${item.id}`);

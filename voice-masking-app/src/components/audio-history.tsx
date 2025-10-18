@@ -22,7 +22,7 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
   const [outputDurations, setOutputDurations] = useState<Record<string, number>>({});
 
   const loadHistory = useCallback(async () => {
-    const audioHistory = getAudioHistory();
+    const audioHistory = await getAudioHistory();
     setHistory(audioHistory);
     
     // Calculate durations for reference and output audio
@@ -167,8 +167,8 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
     downloadAudio(audioItem.blob, filename);
   };
 
-  const handleDelete = (id: string) => {
-    removeAudioFromHistory(id);
+  const handleDelete = async (id: string) => {
+    await removeAudioFromHistory(id);
     loadHistory(); // Reload history after deletion
   };
 
@@ -237,15 +237,14 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Type</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Date/Time</TableHead>
-                <TableHead>Size</TableHead>
-                <TableHead>Source Audio</TableHead>
-                <TableHead>Reference Audio</TableHead>
-                <TableHead>Output Audio</TableHead>
-                <TableHead>Settings</TableHead>
-                <TableHead>Actions</TableHead>
+                <TableHead className="px-2 sm:px-4 py-3">Type</TableHead>
+                <TableHead className="px-2 sm:px-4 py-3">Date/Time</TableHead>
+                <TableHead className="px-2 sm:px-4 py-3">Size</TableHead>
+                <TableHead className="px-2 sm:px-4 py-3">Source Audio</TableHead>
+                <TableHead className="px-2 sm:px-4 py-3">Reference Audio</TableHead>
+                <TableHead className="px-2 sm:px-4 py-3">Output Audio</TableHead>
+                <TableHead className="px-2 sm:px-4 py-3">Settings</TableHead>
+                <TableHead className="px-2 sm:px-4 py-3">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -253,8 +252,8 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
 
                 return (
                   <TableRow key={item.id}>
-                    <TableCell>
-                      <div className="flex items-center justify-center">
+                    <TableCell className="px-2 sm:px-4 py-3">
+                      <div className="flex items-center justify-center w-8 min-w-0">
                         {item.type === 'recording' ? (
                           <span title="Recording">
                             <Mic className="h-4 w-4 text-blue-500 inline-block align-middle" />
@@ -266,26 +265,18 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
                         )}
                       </div>
                     </TableCell>
-                    <TableCell className="font-medium">
-                      <button
-                        onClick={() => handleSelectAudio(item)}
-                        className="text-left"
-                      >
-                        {item.name}
-                      </button>
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="px-2 sm:px-4 py-3 text-sm text-muted-foreground">
                       <span title={formatFullTimestamp(item.timestamp)}>
                         {formatTimestamp(item.timestamp)}
                       </span>
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
+                    <TableCell className="px-2 sm:px-4 py-3 text-sm text-muted-foreground">
                       {formatFileSize(item.size)}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="px-2 sm:px-4 py-3">
                       <div className="flex items-center space-x-2">
                         <Button
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
                           onClick={() => handlePlayPause(`${item.id}-source`)}
                           className="h-8 w-8 p-0"
@@ -296,27 +287,27 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
                             <Play className="h-3 w-3" />
                           )}
                         </Button>
-                        <Button
+                        {/* <Button
                           variant="outline"
                           size="sm"
                           onClick={() => handleDownload(item)}
                           className="h-8 w-8 p-0"
                         >
                           <Download className="h-3 w-3" />
-                        </Button>
+                        </Button> */}
                         <span className="text-sm text-muted-foreground">
                           {item.duration ? formatDuration(item.duration) : '--:--'}
                         </span>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="px-2 sm:px-4 py-3">
                       {item.referenceBlob ? (
                         <div className="flex items-center space-x-2">
                           <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
                             onClick={() => handlePlayPause(`${item.id}-reference`)}
-                            className="h-8 w-8 p-0"
+                            className="h-8 w-8 p-0 hover:bg-gray-200 cursor-pointer"
                           >
                             {playingAudio === `${item.id}-reference` ? (
                               <Pause className="h-3 w-3" />
@@ -324,14 +315,14 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
                               <Play className="h-3 w-3" />
                             )}
                           </Button>
-                          <Button
+                          {/* <Button
                             variant="outline"
                             size="sm"
                             onClick={() => handleDownload({ ...item, blob: item.referenceBlob! })}
                             className="h-8 w-8 p-0"
                           >
                             <Download className="h-3 w-3" />
-                          </Button>
+                          </Button> */}
                           <span className="text-sm text-muted-foreground">
                             {referenceDurations[item.id] ? formatDuration(referenceDurations[item.id]) : '--:--'}
                           </span>
@@ -340,14 +331,14 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
                         <span className="text-sm text-muted-foreground">No reference</span>
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="px-2 sm:px-4 py-3">
                       {item.outputBlob ? (
                         <div className="flex items-center space-x-2">
                           <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
                             onClick={() => handlePlayPause(`${item.id}-output`)}
-                            className="h-8 w-8 p-0"
+                            className="h-8 w-8 p-0 hover:bg-gray-200"
                           >
                             {playingAudio === `${item.id}-output` ? (
                               <Pause className="h-3 w-3" />
@@ -355,36 +346,35 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
                               <Play className="h-3 w-3" />
                             )}
                           </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleDownload({ ...item, blob: item.outputBlob! })}
-                            className="h-8 w-8 p-0"
-                          >
-                            <Download className="h-3 w-3" />
-                          </Button>
                           <span className="text-sm text-muted-foreground">
                             {outputDurations[item.id] ? formatDuration(outputDurations[item.id]) : '--:--'}
                           </span>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDownload({ ...item, blob: item.outputBlob! })}
+                            className="h-8 w-8 p-0 hover:bg-gray-200 cursor-pointer"
+                          >
+                            <Download className="h-3 w-3" />
+                          </Button>
                         </div>
                       ) : (
                         <span className="text-sm text-muted-foreground">No output</span>
                       )}
                     </TableCell>
-                    <TableCell className="text-sm">
+                    <TableCell className="px-2 sm:px-4 py-3 text-sm">
                       {formatSettings(item.settings)}
                     </TableCell>
-                    <TableCell>
-                      <div className="flex items-center space-x-1 justify-center">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => handleDelete(item.id)}
-                          className="h-8 w-8 p-0 text-red-500 hover:text-red-700"
-                        >
-                          <Trash2 className="h-3 w-3 align-middle" />
-                        </Button>
-                      </div>
+                    <TableCell className="px-2 sm:px-4 py-3 w-[36px] text-center">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => handleDelete(item.id)}
+                        className="h-6 w-6 p-[2px] text-red-500 hover:text-red-700 cursor-pointer hover:bg-gray-200"
+                        aria-label="Delete"
+                      >
+                        <Trash2 className="h-3 w-3 align-middle" />
+                      </Button>
                     </TableCell>
                   </TableRow>
                 );
