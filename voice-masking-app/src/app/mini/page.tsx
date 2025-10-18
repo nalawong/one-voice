@@ -463,13 +463,16 @@ export default function MiniPage() {
         {/* Header */}
         <div className="text-center space-y-2">
           <div className="flex justify-between items-center mb-4">
-            <Link href="/">
+            <Link href="/pro">
               <Button variant="outline" size="sm">
                 ← Back to Pro Version
               </Button>
             </Link>
             <div className="flex-1">
-              <h1 className="text-4xl font-bold">One Voice mini</h1>
+              <h1 className="text-4xl font-bold">
+                One Voice
+                <span className="ml-2 text-sm font-semibold text-red-600 border-2 border-red-600 rounded-md px-2 py-1">MINI</span>
+              </h1>
               <p className="text-muted-foreground">
                 Transform your voice with advanced audio processing
               </p>
