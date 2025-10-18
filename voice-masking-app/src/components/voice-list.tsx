@@ -4,14 +4,24 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Input } from '@/components/ui/input';
 import { Search, Loader2 } from 'lucide-react';
 import { VoiceCard } from './voice-card';
+import { CustomVoiceCard } from './custom-voice-card';
 import { Voice, parseCSV, filterVoices } from '@/lib/voice-utils';
 
 interface VoiceListProps {
   onVoiceSelect: (voice: Voice) => void;
   selectedVoice?: Voice | null;
+  onCustomVoiceSelect?: () => void;
+  isCustomVoiceSelected?: boolean;
+  hasReferenceAudio?: boolean;
 }
 
-export function VoiceList({ onVoiceSelect, selectedVoice }: VoiceListProps) {
+export function VoiceList({ 
+  onVoiceSelect, 
+  selectedVoice,
+  onCustomVoiceSelect,
+  isCustomVoiceSelected = false,
+  hasReferenceAudio = false
+}: VoiceListProps) {
   const [voices, setVoices] = useState<Voice[]>([]);
   const [filteredVoices, setFilteredVoices] = useState<Voice[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -139,15 +149,25 @@ export function VoiceList({ onVoiceSelect, selectedVoice }: VoiceListProps) {
       </div>
 
       {/* Voice List */}
-      {filteredVoices.length === 0 ? (
-        <div className="text-center py-12">
-          <p className="text-gray-500 text-lg">
-            {searchQuery ? 'No voices found matching your search.' : 'No voices available.'}
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3 max-h-96 overflow-y-auto">
-          {filteredVoices.map((voice, index) => (
+      <div className="space-y-3 max-h-96 overflow-y-auto">
+        {/* Custom Voice Card - Always at the top */}
+        {onCustomVoiceSelect && (
+          <CustomVoiceCard
+            isSelected={isCustomVoiceSelected}
+            hasReferenceAudio={hasReferenceAudio}
+            onSelect={onCustomVoiceSelect}
+          />
+        )}
+
+        {/* Regular Voice Cards */}
+        {filteredVoices.length === 0 ? (
+          <div className="text-center py-12">
+            <p className="text-gray-500 text-lg">
+              {searchQuery ? 'No voices found matching your search.' : 'No voices available.'}
+            </p>
+          </div>
+        ) : (
+          filteredVoices.map((voice, index) => (
             <VoiceCard
               key={`${voice.name}-${index}`}
               voice={voice}
@@ -156,9 +176,9 @@ export function VoiceList({ onVoiceSelect, selectedVoice }: VoiceListProps) {
               onPlay={handlePlay}
               onSelect={onVoiceSelect}
             />
-          ))}
-        </div>
-      )}
+          ))
+        )}
+      </div>
     </div>
   );
 }

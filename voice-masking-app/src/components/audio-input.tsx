@@ -13,9 +13,10 @@ interface AudioInputProps {
   onReferenceAudioChange: (audioBlob: Blob | null) => void;
   inputAudio?: Blob | null;
   referenceAudio?: Blob | null;
+  showReferenceAudio?: boolean;
 }
 
-export function AudioInput({ onInputAudioChange, onReferenceAudioChange, inputAudio, referenceAudio }: AudioInputProps) {
+export function AudioInput({ onInputAudioChange, onReferenceAudioChange, inputAudio, referenceAudio, showReferenceAudio = false }: AudioInputProps) {
   const [isRecordingInput, setIsRecordingInput] = useState(false);
   const [isRecordingReference, setIsRecordingReference] = useState(false);
   const [inputAudioUrl, setInputAudioUrl] = useState<string | null>(null);
@@ -207,10 +208,11 @@ export function AudioInput({ onInputAudioChange, onReferenceAudioChange, inputAu
           )}
         </div>
         
-        <hr className="my-6 border-t border-gray-300 dark:border-gray-700" />
-
-        {/* Reference Audio Section */}
-        <div className="space-y-4">
+        {/* Reference Audio Section - Only show when custom voice is selected */}
+        {showReferenceAudio && (
+          <>
+            <hr className="my-6 border-t border-gray-300 dark:border-gray-700" />
+            <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-lg font-semibold">Reference Audio</h3>
             <Button
@@ -277,6 +279,8 @@ export function AudioInput({ onInputAudioChange, onReferenceAudioChange, inputAu
             </div>
           )}
         </div>
+          </>
+        )}
       </CardContent>
     </Card>
   );

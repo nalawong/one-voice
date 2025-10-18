@@ -17,6 +17,7 @@ export default function HomePage() {
   const [progress, setProgress] = useState(0);
   const [historyRefreshTrigger, setHistoryRefreshTrigger] = useState(0);
   const [currentHistoryId, setCurrentHistoryId] = useState<string | null>(null);
+  const [isCustomVoiceSelected, setIsCustomVoiceSelected] = useState(false);
 
   // Debug: Track when currentHistoryId changes
   useEffect(() => {
@@ -39,6 +40,10 @@ export default function HomePage() {
 
   const handleReferenceAudioChange = (audioBlob: Blob | null) => {
     setReferenceAudio(audioBlob);
+  };
+
+  const handleCustomVoiceSelectionChange = (isCustomSelected: boolean) => {
+    setIsCustomVoiceSelected(isCustomSelected);
   };
 
   const handleGenerate = async (settings: {
@@ -131,6 +136,7 @@ export default function HomePage() {
     setProgress(0);
     setCurrentHistoryId(null);
     setInputAudioSource(null);
+    setIsCustomVoiceSelected(false);
   };
 
   const handleAudioSelectFromHistory = (audioItem: AudioHistoryItem) => {
@@ -182,6 +188,7 @@ export default function HomePage() {
               onReferenceAudioChange={handleReferenceAudioChange}
               inputAudio={inputAudio}
               referenceAudio={referenceAudio}
+              showReferenceAudio={isCustomVoiceSelected}
             />
           </div>
 
@@ -195,6 +202,7 @@ export default function HomePage() {
               referenceAudio={referenceAudio}
               onOutputAudio={handleOutputAudio}
               onReferenceAudioChange={handleReferenceAudioChange}
+              onCustomVoiceSelectionChange={handleCustomVoiceSelectionChange}
             />
           </div>
 
