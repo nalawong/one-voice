@@ -297,12 +297,13 @@ def process_audio_advanced(source_path: str,
                     config=None,
                     fp16=True,
                     pitch_shift=0,
+                    speed=1.0,
                     diffusion_steps=30,
                     length_adjust=1.0,
                     inference_cfg_rate=0.7):
     """
-    Perform voice conversion using cached models.
-    
+    Perform voice conversion using cached models and apply speed change to the output audio.
+
     Args:
         source_path: Path to source audio file
         ref_path: Path to reference audio file
@@ -314,10 +315,11 @@ def process_audio_advanced(source_path: str,
         config: Custom config path (None for default)
         fp16: Whether to use half precision
         pitch_shift: Pitch shift in semitones
+        speed: Playback speed for output (1.0 = unchanged, <1.0 = slower, >1.0 = faster)
         diffusion_steps: Number of diffusion steps
         length_adjust: Length adjustment factor
         inference_cfg_rate: Inference CFG rate
-        
+
     Returns:
         str: Path to the output file
     """
@@ -486,9 +488,23 @@ def process_audio_advanced(source_path: str,
                 processed_frames += vc_target.size(2) - overlap_frame_len
         vc_wave = torch.tensor(np.concatenate(generated_wave_chunks))[None, :].float()
         time_vc_end = time.time()
-        # print(f"RTF: {(time_vc_end - time_vc_start) / vc_wave.size(-1) * sr}")
         print(f"Voice conversion time taken: {time_vc_end - time_vc_start}")
-        
+
+        # Speed change
+        if abs(speed - 1.0) > 1e-4:
+            print(f"Applying speed change to output: speed={speed}")
+            # Use librosa for speed change. Convert torch tensor to numpy, apply librosa.effects.time_stretch
+            # libso.effects.time_stretch expects float32 mono signal, hop_length can be left default
+            vc_wave_np = vc_wave.cpu().numpy().squeeze()
+            # To prevent length < 2 samples, safe minimum
+            if len(vc_wave_np) > 2:
+                # librosa may fail if fewer than 2 samples. Convert to float32
+                vc_wave_stretched = librosa.effects.time_stretch(vc_wave_np.astype(np.float32), speed)
+                # Wrap it back to shape (1, ...)
+                vc_wave = torch.from_numpy(vc_wave_stretched)[None, :].float()
+            else:
+                print("Warning: Output audio too short for speed change; skipping time stretch.")
+
         # Save the output
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
         torchaudio.save(output_path, vc_wave.cpu(), sr)

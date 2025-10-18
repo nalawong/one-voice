@@ -37,14 +37,10 @@ async def process_audio_lite(
 ):
     import uuid
     import os
-    # Print params
-    print(f"pitch_shift_steps: {pitch_shift_steps}")
-    print(f"formant_shift_factor: {formant_shift_factor}")
-    print(f"tempo: {tempo}")
-
     
     # 1. Save uploaded files temporarily (with unique filename)
-    audio_filename = f"temp_source_{uuid.uuid4().hex}.wav"
+    os.makedirs("temp", exist_ok=True)
+    audio_filename = f"temp/temp_source_{uuid.uuid4().hex}.wav"
 
     with open(audio_filename, "wb") as audio_buffer:
         shutil.copyfileobj(audio_input.file, audio_buffer)
@@ -119,7 +115,7 @@ async def process_audio_advanced(
         source_path=source_audio_filename,
         ref_path=ref_audio_filename if reference_audio else None,
         diffusion_steps=diffusion_steps,
-        # speed=speed,
+        speed=speed,
     )
 
     # 3. Return the generated audio file
