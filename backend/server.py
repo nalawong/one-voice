@@ -117,7 +117,7 @@ async def process_audio_advanced(
     # 2. Process the audio using inference
     output_filename = inference.process_audio_advanced(
         source_path=source_audio_filename,
-        ref_path=ref_audio_filename,
+        ref_path=ref_audio_filename if reference_audio else None,
         diffusion_steps=diffusion_steps,
         # speed=speed,
     )
