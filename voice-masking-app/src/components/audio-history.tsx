@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Play, Pause, Download, Trash2, Mic, Upload } from 'lucide-react';
-import { format } from 'date-fns';
-import { AudioHistoryItem, getAudioHistory, removeAudioFromHistory, createAudioUrl, downloadAudio, formatDuration } from '@/lib/audio-utils';
+import { format, formatDistanceToNow, isToday, isYesterday } from 'date-fns';
+import { AudioHistoryItem, getAudioHistory, removeAudioFromHistory, createAudioUrl, downloadAudio, formatDuration, getAudioDuration } from '@/lib/audio-utils';
 
 interface AudioHistoryProps {
   showAll?: boolean;
@@ -18,17 +18,53 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
   const [history, setHistory] = useState<AudioHistoryItem[]>([]);
   const [playingAudio, setPlayingAudio] = useState<string | null>(null);
   const [audioElement, setAudioElement] = useState<HTMLAudioElement | null>(null);
+  const [referenceDurations, setReferenceDurations] = useState<Record<string, number>>({});
+  const [outputDurations, setOutputDurations] = useState<Record<string, number>>({});
+
+  const loadHistory = useCallback(async () => {
+    const audioHistory = getAudioHistory();
+    setHistory(audioHistory);
+    
+    // Calculate durations for reference and output audio
+    const newReferenceDurations: Record<string, number> = {};
+    const newOutputDurations: Record<string, number> = {};
+
+    for (const item of audioHistory) {
+      // Calculate reference duration
+      if (item.referenceBlob) {
+        try {
+          const duration = await getAudioDuration(item.referenceBlob);
+          newReferenceDurations[item.id] = duration;
+        } catch (error) {
+          console.warn('Failed to calculate reference audio duration:', error);
+        }
+      }
+
+      // Calculate output duration
+      if (item.outputBlob) {
+        try {
+          const duration = await getAudioDuration(item.outputBlob);
+          newOutputDurations[item.id] = duration;
+        } catch (error) {
+          console.warn('Failed to calculate output audio duration:', error);
+        }
+      }
+    }
+
+    setReferenceDurations(newReferenceDurations);
+    setOutputDurations(newOutputDurations);
+  }, []);
 
   useEffect(() => {
     loadHistory();
-  }, []);
+  }, [loadHistory]);
 
   // Watch for refresh trigger changes
   useEffect(() => {
     if (refreshTrigger !== undefined) {
       loadHistory();
     }
-  }, [refreshTrigger]);
+  }, [refreshTrigger, loadHistory]);
 
   // Cleanup audio on unmount
   useEffect(() => {
@@ -39,10 +75,15 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
     };
   }, [audioElement]);
 
-  const loadHistory = () => {
-    const audioHistory = getAudioHistory();
-    setHistory(audioHistory);
-  };
+  // Update relative timestamps every minute
+  useEffect(() => {
+    const interval = setInterval(() => {
+      // Force re-render to update relative timestamps
+      setHistory(prev => [...prev]);
+    }, 60000); // Update every minute
+
+    return () => clearInterval(interval);
+  }, []);
 
   const displayHistory = showAll ? history : history.slice(0, 10);
 
@@ -138,6 +179,19 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
   };
 
   const formatTimestamp = (timestamp: number) => {
+    const date = new Date(timestamp);
+    
+    if (isToday(date)) {
+      return `Today at ${format(date, 'h:mm a')}`;
+    } else if (isYesterday(date)) {
+      return `Yesterday at ${format(date, 'h:mm a')}`;
+    } else {
+      // For older dates, show relative time
+      return formatDistanceToNow(date, { addSuffix: true });
+    }
+  };
+
+  const formatFullTimestamp = (timestamp: number) => {
     return format(new Date(timestamp), 'MMM dd, yyyy HH:mm:ss');
   };
 
@@ -215,13 +269,15 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
                     <TableCell className="font-medium">
                       <button
                         onClick={() => handleSelectAudio(item)}
-                        className="text-left hover:text-primary cursor-pointer"
+                        className="text-left"
                       >
                         {item.name}
                       </button>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
-                      {formatTimestamp(item.timestamp)}
+                      <span title={formatFullTimestamp(item.timestamp)}>
+                        {formatTimestamp(item.timestamp)}
+                      </span>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {formatFileSize(item.size)}
@@ -277,7 +333,7 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
                             <Download className="h-3 w-3" />
                           </Button>
                           <span className="text-sm text-muted-foreground">
-                            {item.duration ? formatDuration(item.duration) : '--:--'}
+                            {referenceDurations[item.id] ? formatDuration(referenceDurations[item.id]) : '--:--'}
                           </span>
                         </div>
                       ) : (
@@ -308,7 +364,7 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
                             <Download className="h-3 w-3" />
                           </Button>
                           <span className="text-sm text-muted-foreground">
-                            {item.duration ? formatDuration(item.duration) : '--:--'}
+                            {outputDurations[item.id] ? formatDuration(outputDurations[item.id]) : '--:--'}
                           </span>
                         </div>
                       ) : (
@@ -319,14 +375,14 @@ export function AudioHistory({ showAll = false, onAudioSelect, refreshTrigger }:
                       {formatSettings(item.settings)}
                     </TableCell>
                     <TableCell>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center space-x-1 justify-center">
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => handleDelete(item.id)}
                           className="h-8 w-8 p-0 text-red-500 hover:text-red-700"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-3 w-3 align-middle" />
                         </Button>
                       </div>
                     </TableCell>

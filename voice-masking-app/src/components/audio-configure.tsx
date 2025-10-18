@@ -10,7 +10,6 @@ import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { RotateCcw, Wand2, Loader2 } from 'lucide-react';
-import { saveAudioToHistory } from '@/lib/audio-utils';
 import { AudioAPI, AudioProcessingRequest } from '@/lib/audio-api';
 
 const mockVoices = [{ id: '1', name: 'Voice 1', gender: 'Male', accent: 'American' }, { id: '2', name: 'Voice 2', gender: 'Female', accent: 'British' }];
@@ -86,16 +85,7 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
       return;
     }
 
-    // Save input audio to history with current settings
-    if (inputAudio) {
-      const settings = {
-        voice: selectedVoice,
-        steps: diffusionSteps[0],
-        speed: speed[0],
-        advanced: isAdvanced,
-      };
-      await saveAudioToHistory(inputAudio, 'recording', undefined, settings, propReferenceAudio || undefined);
-    }
+    // Note: Input audio saving is now handled in the parent component (page.tsx)
     
     // Call parent's onGenerate for UI state management
     onGenerate({
@@ -147,7 +137,7 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
   };
 
   return (
-    <Card className="w-full">
+    <Card className="w-full h-full flex flex-col">
       <CardHeader>
         <CardTitle className="flex items-center justify-between">
           Configure
@@ -161,7 +151,7 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
           </Button>
         </CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 flex-1">
         {/* Voice Selection */}
         <div className="space-y-2">
           <Label>Select voice</Label>
@@ -222,11 +212,10 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
 
         {/* Advanced Toggle */}
         <div className="space-y-2">
-          <Label>Advanced</Label>
           <Toggle
             pressed={isAdvanced}
             onPressedChange={setIsAdvanced}
-            className="w-full justify-start"
+            className={`w-full justify-center font-bold border-2 ${isAdvanced ? 'border-blue-500' : 'border-muted'}`}
           >
             {isAdvanced ? 'Advanced Mode On' : 'Advanced Mode Off'}
           </Toggle>

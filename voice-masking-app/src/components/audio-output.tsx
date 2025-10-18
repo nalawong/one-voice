@@ -55,11 +55,11 @@ export function AudioOutput({ outputAudio, isGenerating, progress }: AudioOutput
   };
 
   return (
-    <Card className="w-full">
+    <Card className="w-full h-full flex flex-col">
       <CardHeader>
         <CardTitle>Audio Output</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-4 flex-1">
         {/* Progress Bar */}
         {isGenerating && (
           <div className="space-y-2">

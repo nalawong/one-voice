@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { AudioInput } from '@/components/audio-input';
 import { AudioConfigure } from '@/components/audio-configure';
 import { AudioOutput } from '@/components/audio-output';
 import { AudioHistory } from '@/components/audio-history';
-import { AudioHistoryItem, saveAudioToHistory } from '@/lib/audio-utils';
+import { AudioHistoryItem, saveAudioToHistory, updateAudioHistoryWithOutput, updateMostRecentHistoryWithOutput } from '@/lib/audio-utils';
 
 export default function HomePage() {
   const [inputAudio, setInputAudio] = useState<Blob | null>(null);
@@ -14,9 +14,25 @@ export default function HomePage() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
   const [historyRefreshTrigger, setHistoryRefreshTrigger] = useState(0);
+  const [currentHistoryId, setCurrentHistoryId] = useState<string | null>(null);
 
-  const handleInputAudioChange = (audioBlob: Blob | null) => {
+  // Debug: Track when currentHistoryId changes
+  useEffect(() => {
+    console.log('currentHistoryId changed to:', currentHistoryId);
+  }, [currentHistoryId]);
+
+  const [inputAudioSource, setInputAudioSource] = useState<'recording' | 'upload' | null>(null);
+
+  const handleInputAudioChange = (audioBlob: Blob | null, source: 'recording' | 'upload' | null) => {
+    console.log('Input audio changed, clearing current history ID. Previous currentHistoryId:', currentHistoryId, 'isGenerating:', isGenerating, 'source:', source);
     setInputAudio(audioBlob);
+    setInputAudioSource(source);
+    // Only clear current history ID when input audio changes if we're not currently generating
+    if (!isGenerating) {
+      setCurrentHistoryId(null);
+    } else {
+      console.log('Not clearing currentHistoryId because we are currently generating');
+    }
   };
 
   const handleReferenceAudioChange = (audioBlob: Blob | null) => {
@@ -30,20 +46,29 @@ export default function HomePage() {
     speed: number;
     advanced: boolean;
   }) => {
+    console.log('handleGenerate called with currentHistoryId:', currentHistoryId);
     if (!inputAudio) {
       alert('Please provide input audio first');
       return;
     }
 
-    // Save both input and reference audio to history
-    if (inputAudio) {
+    // Save both input and reference audio to history (only if we don't already have a current history ID)
+    if (inputAudio && !currentHistoryId) {
+      console.log('Creating new history item for input audio');
       const audioSettings = {
         voice: settings.voice,
         steps: settings.steps,
         speed: settings.speed,
         advanced: settings.advanced
       };
-      await saveAudioToHistory(inputAudio, 'recording', undefined, audioSettings, referenceAudio || undefined);
+      const historyItem = await saveAudioToHistory(inputAudio, inputAudioSource || 'recording', undefined, audioSettings, referenceAudio || undefined);
+      console.log('Created history item with ID:', historyItem.id);
+      setCurrentHistoryId(historyItem.id);
+      console.log('Set currentHistoryId to:', historyItem.id);
+    } else if (currentHistoryId) {
+      console.log('Using existing history ID:', currentHistoryId);
+    } else {
+      console.log('No input audio or currentHistoryId, skipping history save');
     }
 
     // Trigger history refresh after a short delay to allow audio to be saved
@@ -67,10 +92,32 @@ export default function HomePage() {
     }, 200);
   };
 
-  const handleOutputAudio = (audioBlob: Blob) => {
+  const handleOutputAudio = async (audioBlob: Blob) => {
+    console.log('handleOutputAudio called with blob size:', audioBlob.size, 'currentHistoryId:', currentHistoryId);
     setOutputAudio(audioBlob);
     setProgress(100);
     setIsGenerating(false);
+    
+    // Try to save output audio to history using currentHistoryId first, then fallback to most recent
+    try {
+      if (currentHistoryId) {
+        console.log('Saving output audio to history with ID:', currentHistoryId);
+        await updateAudioHistoryWithOutput(currentHistoryId, audioBlob);
+        console.log('Successfully saved output audio to history with currentHistoryId');
+      } else {
+        console.log('No currentHistoryId, saving to most recent history item');
+        await updateMostRecentHistoryWithOutput(audioBlob);
+        console.log('Successfully saved output audio to most recent history item');
+      }
+      
+      // Trigger history refresh with a small delay to ensure UI updates
+      setTimeout(() => {
+        console.log('Triggering history refresh');
+        setHistoryRefreshTrigger(prev => prev + 1);
+      }, 100);
+    } catch (error) {
+      console.error('Error saving output audio to history:', error);
+    }
   };
 
   const handleReset = () => {
@@ -79,10 +126,13 @@ export default function HomePage() {
     setOutputAudio(null);
     setIsGenerating(false);
     setProgress(0);
+    setCurrentHistoryId(null);
+    setInputAudioSource(null);
   };
 
   const handleAudioSelectFromHistory = (audioItem: AudioHistoryItem) => {
     setInputAudio(audioItem.blob);
+    setInputAudioSource(audioItem.type);
     // Trigger history refresh to ensure UI is up to date
     setHistoryRefreshTrigger(prev => prev + 1);
   };
@@ -94,7 +144,7 @@ export default function HomePage() {
         <div className="container mx-auto px-4 py-6">
           <h1 className="text-4xl font-bold text-center">
             One Voice
-            <span className="ml-2 text-sm font-semibold text-blue-600">PRO</span>
+            <span className="ml-2 text-sm font-semibold text-blue-600 border-2 border-blue-600 rounded-md px-2 py-1">PRO</span>
           </h1>
           <p className="text-center text-muted-foreground mt-2">
             Transform your voice with AI-powered voice masking technology
@@ -106,26 +156,18 @@ export default function HomePage() {
       <main className="container mx-auto px-4 py-8">
         {/* Three Column Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          {/* Column 1: Dual Audio Inputs */}
-          <div className="space-y-4">
-             {/* Row 1: Input Audio */}
-             <AudioInput 
-               key="inputAudio"
-               title="Input Audio"
-               onAudioChange={handleInputAudioChange}
-               onReset={handleReset}
-             />
-             {/* Row 2: Reference Audio */}
-             <AudioInput
-               key="targetAudio"
-               title="Reference Audio"
-               onAudioChange={handleReferenceAudioChange}
-               onReset={handleReset}
-             />
+          {/* Column 1: Combined Audio Input */}
+          <div className="flex">
+            <AudioInput 
+              onInputAudioChange={handleInputAudioChange}
+              onReferenceAudioChange={handleReferenceAudioChange}
+              inputAudio={inputAudio}
+              referenceAudio={referenceAudio}
+            />
           </div>
 
           {/* Column 2: Configure */}
-          <div className="space-y-4">
+          <div className="flex">
             <AudioConfigure 
               onGenerate={handleGenerate}
               onReset={handleReset}
@@ -137,7 +179,7 @@ export default function HomePage() {
           </div>
 
           {/* Column 3: Audio Output */}
-          <div className="space-y-4">
+          <div className="flex">
             <AudioOutput 
               outputAudio={outputAudio}
               isGenerating={isGenerating}
