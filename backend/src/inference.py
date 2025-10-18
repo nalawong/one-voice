@@ -348,7 +348,13 @@ def process_audio_advanced(source_path: str,
     with torch.no_grad():
         sr = mel_fn_args['sampling_rate']
         source_audio = librosa.load(source_path, sr=sr)[0]
-        ref_audio = librosa.load(ref_path, sr=sr)[0]
+        
+        # Handle case when ref_path is None
+        if ref_path is not None:
+            ref_audio = librosa.load(ref_path, sr=sr)[0]
+        else:
+            # Use source audio as reference if no reference is provided
+            ref_audio = source_audio
 
         sr = 22050 if not f0_condition else 44100
         hop_length = 256 if not f0_condition else 512
