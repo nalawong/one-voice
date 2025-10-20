@@ -14,7 +14,7 @@ app = FastAPI()
 # to communicate with your Python backend.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"], # Your Next.js app's origin
+    allow_origins=["http://localhost:3000", "http://localhost:3001"], # Your Next.js app's origins
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -35,20 +35,34 @@ async def process_audio_lite(
     tempo: float = Form(...),
     audio_input: UploadFile = File(...),
 ):
-    # 1. Save uploaded files temporarily
-    with open("temp_audio_1.wav", "wb") as buffer:
-        shutil.copyfileobj(audio_input.file, buffer)
+    import uuid
+    import os
+    
+    # 1. Save uploaded files temporarily (with unique filename)
+    os.makedirs("temp", exist_ok=True)
+    audio_filename = f"temp/temp_source_{uuid.uuid4().hex}.wav"
+
+    with open(audio_filename, "wb") as audio_buffer:
+        shutil.copyfileobj(audio_input.file, audio_buffer)
 
     # 2. Process the audio
     output_filename = audio_processor.process_audio_lite(
-            audio_path="temp_audio.wav",
+            audio_path=audio_filename,
             pitch_shift_steps=pitch_shift_steps,
             formant_shift_factor=formant_shift_factor,
             tempo=tempo
         )
 
     # 3. Return the generated audio file
-    return FileResponse(output_filename, media_type="audio/wav")
+    response = FileResponse(output_filename, media_type="audio/wav")
+    
+    # 4. Cleanup - Remove the temp files
+    try:
+        os.remove(audio_filename)
+    except Exception:
+        pass
+
+    return response
 
 # @app.post("/process_audio_advanced")
 # async def process_audio_advanced(
@@ -99,9 +113,9 @@ async def process_audio_advanced(
     # 2. Process the audio using inference
     output_filename = inference.process_audio_advanced(
         source_path=source_audio_filename,
-        ref_path=ref_audio_filename,
+        ref_path=ref_audio_filename if reference_audio else None,
         diffusion_steps=diffusion_steps,
-        # speed=speed,
+        speed=speed,
     )
 
     # 3. Return the generated audio file

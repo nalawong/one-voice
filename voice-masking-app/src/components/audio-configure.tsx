@@ -5,14 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { Toggle } from '@/components/ui/toggle';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { RotateCcw, Wand2, Loader2 } from 'lucide-react';
 import { AudioAPI, AudioProcessingRequest } from '@/lib/audio-api';
+import { VoiceList } from './voice-list';
+import { Voice } from '@/lib/voice-utils';
 
-const mockVoices = [{ id: '1', name: 'Voice 1', gender: 'Male', accent: 'American' }, { id: '2', name: 'Voice 2', gender: 'Female', accent: 'British' }];
 
 interface AudioConfigureProps {
   onGenerate: (settings: {
@@ -27,16 +27,22 @@ interface AudioConfigureProps {
   inputAudio?: Blob | null;
   referenceAudio?: Blob | null;
   onOutputAudio?: (audioBlob: Blob) => void;
+  onReferenceAudioChange?: (audioBlob: Blob | null) => void;
+  onCustomVoiceSelectionChange?: (isCustomSelected: boolean) => void;
 }
 
-export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, referenceAudio: propReferenceAudio, onOutputAudio }: AudioConfigureProps) {
+export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, referenceAudio: propReferenceAudio, onOutputAudio, onReferenceAudioChange, onCustomVoiceSelectionChange }: AudioConfigureProps) {
   const [selectedVoice, setSelectedVoice] = useState<string>('');
+  const [selectedVoiceData, setSelectedVoiceData] = useState<Voice | null>(null);
   const [isAdvanced, setIsAdvanced] = useState(false);
   const [diffusionSteps, setDiffusionSteps] = useState([50]);
   const [speed, setSpeed] = useState([1.0]);
   const [stepsInput, setStepsInput] = useState('50');
   const [speedInput, setSpeedInput] = useState('1.0');
   const [isProcessing, setIsProcessing] = useState(false);
+  
+  // Custom voice state
+  const [isCustomVoiceSelected, setIsCustomVoiceSelected] = useState(false);
 
   const handleStepsSliderChange = (value: number[]) => {
     setDiffusionSteps(value);
@@ -72,6 +78,20 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
   const handleResetSpeed = () => {
     setSpeed([1.0]);
     setSpeedInput('1.0');
+  };
+
+  // Custom voice handlers
+  const handleCustomVoiceSelect = () => {
+    setIsCustomVoiceSelected(true);
+    setSelectedVoice('Custom');
+    setSelectedVoiceData(null);
+    // Clear any existing reference audio when switching to custom voice
+    if (onReferenceAudioChange) {
+      onReferenceAudioChange(null);
+    }
+    if (onCustomVoiceSelectionChange) {
+      onCustomVoiceSelectionChange(true);
+    }
   };
 
   const handleGenerate = async () => {
@@ -126,13 +146,50 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
     }
   };
 
+  const handleVoiceSelect = async (voice: Voice) => {
+    setSelectedVoice(voice.name);
+    setSelectedVoiceData(voice);
+    setIsCustomVoiceSelected(false);
+    
+    // Notify parent that custom voice is no longer selected
+    if (onCustomVoiceSelectionChange) {
+      onCustomVoiceSelectionChange(false);
+    }
+    
+    // Load the reference audio from the voice sample
+    try {
+      const audioUrl = `/audio-samples/${voice.sample}`;
+      console.log('Loading voice sample from:', audioUrl);
+      const response = await fetch(audioUrl);
+      if (response.ok) {
+        const audioBlob = await response.blob();
+        console.log('Successfully loaded voice sample:', voice.name, 'Size:', audioBlob.size, 'bytes');
+        if (onReferenceAudioChange) {
+          onReferenceAudioChange(audioBlob);
+        }
+      } else {
+        console.error('Failed to load voice sample:', response.status, response.statusText, 'URL:', audioUrl);
+      }
+    } catch (error) {
+      console.error('Error loading voice sample:', error, 'Voice:', voice.name, 'Sample path:', voice.sample);
+    }
+  };
+
   const handleReset = () => {
     setSelectedVoice('');
+    setSelectedVoiceData(null);
+    setIsCustomVoiceSelected(false);
     setIsAdvanced(false);
     setDiffusionSteps([50]);
     setSpeed([1.0]);
     setStepsInput('50');
     setSpeedInput('1.0');
+    if (onReferenceAudioChange) {
+      onReferenceAudioChange(null);
+    }
+    if (onCustomVoiceSelectionChange) {
+      onCustomVoiceSelectionChange(false);
+    }
     onReset();
   };
 
@@ -155,18 +212,13 @@ export function AudioConfigure({ onGenerate, onReset, isGenerating, inputAudio, 
         {/* Voice Selection */}
         <div className="space-y-2">
           <Label>Select voice</Label>
-          <Select value={selectedVoice} onValueChange={setSelectedVoice}>
-            <SelectTrigger>
-              <SelectValue placeholder="Choose a voice" />
-            </SelectTrigger>
-            <SelectContent>
-              {mockVoices.map((voice) => (
-                <SelectItem key={voice.id} value={voice.name}>
-                  {voice.name} ({voice.gender}, {voice.accent})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <VoiceList 
+            onVoiceSelect={handleVoiceSelect}
+            selectedVoice={selectedVoiceData}
+            onCustomVoiceSelect={handleCustomVoiceSelect}
+            isCustomVoiceSelected={isCustomVoiceSelected}
+            hasReferenceAudio={!!propReferenceAudio}
+          />
         </div>
 
         {/* Reference Audio Recording */}

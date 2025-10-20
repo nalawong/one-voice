@@ -209,3 +209,8 @@ __marimo__/
 
 # Checkpoints
 backend/checkpoints/*
+
+backend/examples/*
+
+# temp files
+*temp*
