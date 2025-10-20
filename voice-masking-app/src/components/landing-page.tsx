@@ -40,7 +40,7 @@ export function LandingPage() {
     <div className="w-full bg-white text-gray-900">
       {/* Hero Section */}
       <motion.section
-        className="relative text-center py-24 px-4 overflow-hidden"
+        className="relative text-center py-24 px-4 overflow-hidden h-[60vh] flex items-center justify-center"
         initial="hidden"
         animate="visible"
         variants={sectionVariants}
@@ -53,15 +53,15 @@ export function LandingPage() {
           muted
           playsInline
         >
-          <source src="/Tribal_Bible_Reading_and_Recording.mp4" type="video/mp4" />
+          <source src="/tribal-recording.mp4" type="video/mp4" />
         </video>
         
-        {/* Overlay for better text readability */}
-        <div className="absolute inset-0 bg-black/40 z-10"></div>
+        {/* Glass blur overlay */}
+        {/* <div className="absolute inset-0 bg-black/20 backdrop-blur z-10"></div> */}
         
         {/* Content positioned above overlay */}
         <div className="relative z-20">
-          <h1 className="text-5xl md:text-7xl font-bold text-white pb-4">
+          <h1 className="text-5xl md:text-9xl font-bold text-white pb-4">
             One Voice
           </h1>
           <p className="text-xl md:text-2xl text-white max-w-3xl mx-auto mt-4">
