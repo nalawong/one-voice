@@ -40,7 +40,13 @@ async def process_audio_lite(
     
     # 1. Save uploaded files temporarily (with unique filename)
     os.makedirs("temp", exist_ok=True)
-    audio_filename = f"temp/temp_source_{uuid.uuid4().hex}.wav"
+    
+    # Detect file format from content type
+    content_type = audio_input.content_type or "audio/wav"
+    if "webm" in content_type:
+        audio_filename = f"temp/temp_source_{uuid.uuid4().hex}.webm"
+    else:
+        audio_filename = f"temp/temp_source_{uuid.uuid4().hex}.wav"
 
     with open(audio_filename, "wb") as audio_buffer:
         shutil.copyfileobj(audio_input.file, audio_buffer)

@@ -457,13 +457,23 @@ def process_audio_advanced(source_path: str,
             chunk_cond = cond[:, processed_frames:processed_frames + max_source_window]
             is_last_chunk = processed_frames + max_source_window >= cond.size(1)
             cat_condition = torch.cat([prompt_condition, chunk_cond], dim=1)
-            with torch.autocast(device_type=device.type, dtype=torch.float16 if fp16 else torch.float32):
+            # Disable autocast for MPS devices as it's not supported
+            if device.type == 'mps':
+                # MPS doesn't support autocast, so we'll run without it
                 # Voice Conversion
                 vc_target = model.cfm.inference(cat_condition,
                                                         torch.LongTensor([cat_condition.size(1)]).to(mel2.device),
                                                         mel2, style2, None, diffusion_steps,
                                                         inference_cfg_rate=inference_cfg_rate)
                 vc_target = vc_target[:, :, mel2.size(-1):]
+            else:
+                with torch.autocast(device_type=device.type, dtype=torch.float16 if fp16 else torch.float32):
+                    # Voice Conversion
+                    vc_target = model.cfm.inference(cat_condition,
+                                                            torch.LongTensor([cat_condition.size(1)]).to(mel2.device),
+                                                            mel2, style2, None, diffusion_steps,
+                                                            inference_cfg_rate=inference_cfg_rate)
+                    vc_target = vc_target[:, :, mel2.size(-1):]
             vc_wave = vocoder_fn(vc_target.float()).squeeze()
             vc_wave = vc_wave[None, :]
             if processed_frames == 0:
@@ -499,7 +509,7 @@ def process_audio_advanced(source_path: str,
             # To prevent length < 2 samples, safe minimum
             if len(vc_wave_np) > 2:
                 # librosa may fail if fewer than 2 samples. Convert to float32
-                vc_wave_stretched = librosa.effects.time_stretch(vc_wave_np.astype(np.float32), speed)
+                vc_wave_stretched = librosa.effects.time_stretch(vc_wave_np.astype(np.float32), rate=speed)
                 # Wrap it back to shape (1, ...)
                 vc_wave = torch.from_numpy(vc_wave_stretched)[None, :].float()
             else:

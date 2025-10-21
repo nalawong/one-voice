@@ -152,6 +152,18 @@ def process_audio_lite(audio_path: str,
     
     print(f"Loading audio from: {audio_path}")
     
+    # Convert WebM to WAV if needed
+    if audio_path.endswith('.webm'):
+        import subprocess
+        wav_path = audio_path.replace('.webm', '.wav')
+        try:
+            subprocess.run(['ffmpeg', '-i', audio_path, '-ar', '22050', '-ac', '1', wav_path, '-y'], 
+                         check=True, capture_output=True)
+            audio_path = wav_path
+            print(f"Converted WebM to WAV: {wav_path}")
+        except subprocess.CalledProcessError as e:
+            raise RuntimeError(f"Failed to convert WebM to WAV: {e}")
+    
     # Load audio using soundfile
     x, fs = sf.read(audio_path)
     x = x.astype(np.float64)
