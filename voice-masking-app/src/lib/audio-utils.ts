@@ -6,7 +6,7 @@ export class AudioRecorder {
   async startRecording(): Promise<void> {
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      this.mediaRecorder = new MediaRecorder(this.stream);
+      this.mediaRecorder = new MediaRecorder(this.stream, { mimeType: 'audio/webm' });
       this.audioChunks = [];
 
       this.mediaRecorder.ondataavailable = (event) => {
@@ -30,7 +30,7 @@ export class AudioRecorder {
       }
 
       this.mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(this.audioChunks, { type: 'audio/wav' });
+        const audioBlob = new Blob(this.audioChunks, { type: 'audio/webm' });
         this.cleanup();
         resolve(audioBlob);
       };
