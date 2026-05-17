@@ -1,0 +1,11 @@
+{
+    "findings": [
+        {
+            "title": "Unauthenticated denial-of-service by supplying arbitrarily large diffusion_steps to the voice conversion API.",
+            "status": "active",
+            "commit_hash": "fd664ae6e0021848759a5628631334fa9f4a7efa",
+            "detected_at_pst": "2026-05-16T21:18:02-07:00",
+            "reported_link": ""
+        }
+    ]
+}
